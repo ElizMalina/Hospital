@@ -1,0 +1,51 @@
+from fastapi import APIRouter, HTTPException
+from app.db import pool
+from app.schemas import ReadingIn, ReadingOut, LatestReading
+
+router = APIRouter(prefix="/api", tags=["readings"])
+
+@router.post("/readings", response_model=ReadingOut, status_code=201)
+async def add_reading(r: ReadingIn):
+    p = pool()
+    exists = await p.fetchval("SELECT 1 FROM sensors WHERE id = $1", r.sensor_id)
+    if not exists:
+        raise HTTPException(404, f"sensor_id={r.sensor_id} not found")
+
+    if r.ts is not None:
+        reading_id = await p.fetchval(
+            "INSERT INTO readings (sensor_id, ts, value) VALUES ($1, $2, $3) RETURNING id",
+            r.sensor_id, r.ts, r.value,
+        )
+    else:
+        reading_id = await p.fetchval(
+            "INSERT INTO readings (sensor_id, value) VALUES ($1, $2) RETURNING id",
+            r.sensor_id, r.value,
+        )
+    return {"reading_id": reading_id}
+
+
+@router.get("/patients/{patient_id}/latest", response_model=list[LatestReading])
+async def latest(patient_id: int):
+    p = pool()
+    rows = await p.fetch("""
+        SELECT DISTINCT ON (s.id)
+               s.id         AS sensor_id,
+               s.type       AS type,
+               s.unit       AS unit,
+               r.value      AS value,
+               r.ts         AS ts
+        FROM sensors s
+        LEFT JOIN readings r ON r.sensor_id = s.id
+        WHERE s.patient_id = $1
+        ORDER BY s.id, r.ts DESC
+    """, patient_id)
+    if not rows:
+        raise HTTPException(404, f"patient_id={patient_id} not found or has no sensors")
+    return [dict(r) for r in rows]
+
+
+@router.get("/health")
+async def health():
+    p = pool()
+    ok = await p.fetchval("SELECT 1")
+    return {"status": "ok" if ok == 1 else "degraded"}
