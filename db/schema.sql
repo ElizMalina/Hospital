@@ -80,3 +80,17 @@ CREATE TABLE audit_log (
     ts         TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX idx_audit_ts ON audit_log(ts DESC);
+
+-- Удалить сырые данные старше 30 дней
+CREATE OR REPLACE FUNCTION cleanup_old_readings(days_to_keep INT DEFAULT 30)
+RETURNS integer AS $$
+DECLARE
+    deleted_count integer;
+BEGIN
+    DELETE FROM readings 
+    WHERE ts < now() - make_interval(days => days_to_keep);
+    
+    GET DIAGNOSTICS deleted_count = ROW_COUNT;
+    RETURN deleted_count;
+END;
+$$ LANGUAGE plpgsql;
