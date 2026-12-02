@@ -1,26 +1,35 @@
 from fastapi import APIRouter, HTTPException
 from app.db import pool
 from app.schemas import ReadingIn, ReadingOut, LatestReading
+from app.rules import evaluate_reading
 
 router = APIRouter(prefix="/api", tags=["readings"])
 
 @router.post("/readings", response_model=ReadingOut, status_code=201)
 async def add_reading(r: ReadingIn):
     p = pool()
-    exists = await p.fetchval("SELECT 1 FROM sensors WHERE id = $1", r.sensor_id)
-    if not exists:
-        raise HTTPException(404, f"sensor_id={r.sensor_id} not found")
+    # Используем транзакцию
+    async with p.acquire() as conn:
+        async with conn.transaction():
+            exists = await conn.fetchval("SELECT 1 FROM sensors WHERE id = $1", r.sensor_id)
+            if not exists:
+                raise HTTPException(404, f"sensor_id={r.sensor_id} not found")
 
-    if r.ts is not None:
-        reading_id = await p.fetchval(
-            "INSERT INTO readings (sensor_id, ts, value) VALUES ($1, $2, $3) RETURNING id",
-            r.sensor_id, r.ts, r.value,
-        )
-    else:
-        reading_id = await p.fetchval(
-            "INSERT INTO readings (sensor_id, value) VALUES ($1, $2) RETURNING id",
-            r.sensor_id, r.value,
-        )
+            # Вставляем чтение
+            if r.ts is not None:
+                reading_id = await conn.fetchval(
+                    "INSERT INTO readings (sensor_id, ts, value) VALUES ($1, $2, $3) RETURNING id",
+                    r.sensor_id, r.ts, r.value,
+                )
+            else:
+                reading_id = await conn.fetchval(
+                    "INSERT INTO readings (sensor_id, value) VALUES ($1, $2) RETURNING id",
+                    r.sensor_id, r.value,
+                )
+            
+            # Передаем управление движку правил
+            await evaluate_reading(conn, r.sensor_id, r.value, reading_id)
+
     return {"reading_id": reading_id}
 
 
