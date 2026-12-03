@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Мониторинг пациента P-001</title>
+    <!-- Подключаем Chart.js для графиков -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --bg-color: #1a1a2e;
+            --panel-bg: #16213e;
+            --text-main: #e0e0e0;
+            --text-muted: #8b8b9e;
+            --accent-green: #00ff88;
+            --accent-red: #ff3366;
+            --accent-yellow: #ffcc00;
+            --border-color: #2b2b4a;
+        }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            height: 100vh;
+            box-sizing: border-box;
+        }
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid var(--border-color);
+            padding-bottom: 10px;
+        }
+        h1 { margin: 0; font-size: 24px; font-weight: 500; }
+        .status-dot { height: 12px; width: 12px; background-color: var(--accent-green); border-radius: 50%; display: inline-block; margin-right: 8px; }
+        
+        /* Сетка дашборда */
+        .grid-container {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            grid-template-rows: auto 1fr;
+            gap: 20px;
+            flex: 1;
+        }
+        
+        /* Карточки с показателями */
+        .card {
+            background: var(--panel-bg);
+            border-radius: 12px;
+            padding: 20px;
+            border: 1px solid var(--border-color);
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+            transition: all 0.3s ease;
+        }
+        .card.alert-active { border-color: var(--accent-red); box-shadow: 0 0 15px rgba(255, 51, 102, 0.3); }
+        .card-title { font-size: 14px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 10px; }
+        .card-value { font-size: 36px; font-weight: bold; }
+        .card-unit { font-size: 16px; color: var(--text-muted); margin-left: 5px; }
+        .card-time { font-size: 12px; color: var(--text-muted); margin-top: 10px; }
+
+        /* Графики */
+        .chart-container {
+            grid-column: span 2;
+            background: var(--panel-bg);
+            border-radius: 12px;
+            padding: 15px;
+            border: 1px solid var(--border-color);
+        }
+
+        /* Панель алертов */
+        .alerts-panel {
+            grid-column: span 4;
+            background: var(--panel-bg);
+            border-radius: 12px;
+            padding: 20px;
+            border: 1px solid var(--border-color);
+            max-height: 250px;
+            overflow-y: auto;
+        }
+        .alert-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px;
+            border-radius: 8px;
+            margin-bottom: 10px;
+            background: rgba(255, 51, 102, 0.1);
+            border-left: 4px solid var(--accent-red);
+        }
+        .alert-item.warning { background: rgba(255, 204, 0, 0.1); border-left-color: var(--accent-yellow); }
+        .alert-info { flex: 1; }
+        .alert-msg { font-weight: bold; margin-bottom: 4px; }
+        .alert-meta { font-size: 12px; color: var(--text-muted); }
+        .btn { padding: 8px 16px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; color: #fff; transition: opacity 0.2s; }
+        .btn:hover { opacity: 0.8; }
+        .btn-ack { background: #007bff; margin-right: 8px; }
+        .btn-resolve { background: var(--accent-green); color: #000; }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>Мониторинг: Пациент P-001 (101-A)</h1>
+        <div><span class="status-dot" id="conn-status"></span> <span id="clock"></span></div>
+    </header>
+
+    <div class="grid-container">
+        <!-- Карточки данных -->
+        <div class="card" id="card-1">
+            <div class="card-title">Пульс PPG (MAX30102)</div>
+            <div><span class="card-value" id="val-1">--</span><span class="card-unit">bpm</span></div>
+            <div class="card-time" id="time-1">Ожидание...</div>
+        </div>
+        <div class="card" id="card-2">
+            <div class="card-title">SpO₂ (MAX30102)</div>
+            <div><span class="card-value" id="val-2">--</span><span class="card-unit">%</span></div>
+            <div class="card-time" id="time-2">Ожидание...</div>
+        </div>
+        <div class="card" id="card-3">
+            <div class="card-title">Пульс ЭКГ (Симулятор)</div>
+            <div><span class="card-value" id="val-3">--</span><span class="card-unit">bpm</span></div>
+            <div class="card-time" id="time-3">Ожидание...</div>
+        </div>
+        <div class="card" id="card-4">
+            <div class="card-title">Температура (DS18B20)</div>
+            <div><span class="card-value" id="val-4">--</span><span class="card-unit">°C</span></div>
+            <div class="card-time" id="time-4">Ожидание...</div>
+        </div>
+
+        <!-- Графики -->
+        <div class="chart-container">
+            <canvas id="chart-pulse"></canvas>
+        </div>
+        <div class="chart-container">
+            <canvas id="chart-temp"></canvas>
+        </div>
+
+        <!-- Алерты -->
+        <div class="alerts-panel">
+            <h2 style="margin-top:0; font-size: 18px;">Активные тревоги</h2>
+            <div id="alerts-list">
+                <div style="color: var(--text-muted)">Нет активных алертов. Всё в норме.</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+
+        // Инициализация графиков (Chart.js)
+        const ctxPulse = document.getElementById('chart-pulse').getContext('2d');
+        const chartPulse = new Chart(ctxPulse, {
+            type: 'line',
+            data: {
+                labels: [],
+                datasets: [
+                    { label: 'ЭКГ Пульс', data: [], borderColor: '#00ff88', backgroundColor: 'rgba(0,255,136,0.1)', tension: 0.3, fill: true },
+                    { label: 'PPG Пульс', data: [], borderColor: '#00ccff', backgroundColor: 'transparent', tension: 0.3, borderDash: [5,5] }
+                ]
+            },
+            options: {
+                responsive: true, maintainAspectRatio: false,
+                plugins: { title: { display: true, text: 'Динамика пульса', color: '#e0e0e0' }, legend: { labels: { color: '#e0e0e0' } } },
+                scales: { x: { ticks: { color: '#8b8b9e' } }, y: { ticks: { color: '#8b8b9e' }, min: 30, max: 160 } }
+            }
+        });
+
+        const ctxTemp = document.getElementById('chart-temp').getContext('2d');
+        const chartTemp = new Chart(ctxTemp, {
+            type: 'line',
+            data: {
+                labels: [],
+                datasets: [{ label: 'Температура тела', data: [], borderColor: '#ffcc00', backgroundColor: 'rgba(255,204,0,0.1)', tension: 0.3, fill: true }]
+            },
+            options: {
+                responsive: true, maintainAspectRatio: false,
+                plugins: { title: { display: true, text: 'Динамика температуры', color: '#e0e0e0' }, legend: { labels: { color: '#e0e0e0' } } },
+                scales: { x: { ticks: { color: '#8b8b9e' } }, y: { ticks: { color: '#8b8b9e' }, min: 35, max: 41 } }
+            }
+        });
+
+
+        // Функции обновления данных
+        async function updateLatestReadings() {
+            try {
+                const res = await fetch('/api/patients/1/latest');
+                if (!res.ok) throw new Error("API error");
+                const data = await res.json();
+                document.getElementById('conn-status').style.backgroundColor = 'var(--accent-green)';
+
+                data.forEach(item => {
+                    const id = item.sensor_id;
+                    const elValue = document.getElementById(`val-${id}`);
+                    const elTime = document.getElementById(`time-${id}`);
+                    const elCard = document.getElementById(`card-${id}`);
+
+                    if (item.value !== null) {
+                        elValue.textContent = item.value;
+                        const date = new Date(item.ts);
+                        elTime.textContent = `Обновлено: ${date.toLocaleTimeString()}`;
+                        
+                        // Простая подсветка для демо
+                        if (id === 1 || id === 3) { // Пульс
+                            if (item.value < 50 || item.value > 120) elCard.classList.add('alert-active');
+                            else elCard.classList.remove('alert-active');
+                        } else if (id === 4) { // Температура
+                            if (item.value > 38.0) elCard.classList.add('alert-active');
+                            else elCard.classList.remove('alert-active');
+                        }
+                    }
+                });
+            } catch (e) {
+                document.getElementById('conn-status').style.backgroundColor = 'var(--accent-red)';
+                console.error("Ошибка получения данных", e);
+            }
+        }
+
+        async function updateAlerts() {
+            try {
+                const res = await fetch('/api/alerts?status=new');
+                const alerts = await res.json();
+                const container = document.getElementById('alerts-list');
+                
+                if (alerts.length === 0) {
+                    container.innerHTML = '<div style="color: var(--text-muted)">Нет активных алертов. Всё в норме.</div>';
+                    return;
+                }
+
+                container.innerHTML = alerts.map(a => `
+                    <div class="alert-item ${a.level === 'warning' ? 'warning' : ''}">
+                        <div class="alert-info">
+                            <div class="alert-msg">${a.message}</div>
+                            <div class="alert-meta">Датчик: ${a.type} | Уровень: ${a.level.toUpperCase()} | Время: ${new Date(a.created_at).toLocaleTimeString()}</div>
+                        </div>
+                        <div>
+                            <button class="btn btn-ack" onclick="handleAlert(${a.id}, 'ack')">Принять</button>
+                            <button class="btn btn-resolve" onclick="handleAlert(${a.id}, 'resolve')">Закрыть</button>
+                        </div>
+                    </div>
+                `).join('');
+            } catch (e) { console.error("Ошибка получения алертов", e); }
+        }
+
+        async function updateCharts() {
+            try {
+                // Запрос к stats API за последние 2 часа
+                const res = await fetch('/api/stats/compare-hr');
+                const data = await res.json();
+                
+                // Обновляем график пульса
+                const recent = data.slice(-30);
+                chartPulse.data.labels = recent.map(d => new Date(d.minute).toLocaleTimeString().slice(0, 5));
+                chartPulse.data.datasets[0].data = recent.map(d => d.ecg_bpm);
+                chartPulse.data.datasets[1].data = recent.map(d => d.ppg_bpm);
+                chartPulse.update();
+
+                // Для температуры в будем использовать локальный буфер на клиенте
+                const tempRes = await fetch('/api/patients/1/latest');
+                const tempData = await tempRes.json();
+                const tempItem = tempData.find(i => i.sensor_id === 4);
+                if (tempItem && tempItem.value) {
+                    const nowStr = new Date().toLocaleTimeString().slice(0, 5);
+                    if (chartTemp.data.labels[chartTemp.data.labels.length - 1] !== nowStr) {
+                        chartTemp.data.labels.push(nowStr);
+                        chartTemp.data.datasets[0].data.push(tempItem.value);
+                        if (chartTemp.data.labels.length > 20) {
+                            chartTemp.data.labels.shift();
+                            chartTemp.data.datasets[0].data.shift();
+                        }
+                        chartTemp.update();
+                    }
+                }
+            } catch (e) { console.error("Ошибка графиков", e); }
+        }
+
+        // Обработка кнопок
+        async function handleAlert(id, action) {
+            await fetch(`/api/alerts/${id}/${action}`, { method: 'POST' });
+            updateAlerts(); // Сразу обновить список
+        }
+
+        // 3. Таймеры и циклы
+        setInterval(() => document.getElementById('clock').textContent = new Date().toLocaleTimeString(), 1000);
+        
+        // Первичная загрузка
+        updateLatestReadings();
+        updateAlerts();
+        updateCharts();
+
+        // Автообновление
+        setInterval(updateLatestReadings, 2000); 
+        setInterval(updateAlerts, 3000);         
+        setInterval(updateCharts, 5000);         
+    </script>
+</body>
+</html>
