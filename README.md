@@ -38,7 +38,8 @@ sensor_id=4 (температура, раз в 10 сек).
 
 ## Telegram-бот
 1. Бот @my_training_hospital_monitor_bot.
-2. Запустите backend. `.venv\Scripts\activate
-                       uvicorn app.main:app --reload --host 0.0.0.0 --port 8000  `
+2. Запустите backend.
+   `.venv\Scripts\activat`
+   `uvicorn app.main:app --reload --host 0.0.0.0 --port 8000 `
 4. Запустите бота: `python bot.py`.
 5. Запустите симулятор: `python simulator.py --scenario bradycardia`.
