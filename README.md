@@ -35,3 +35,10 @@ sensor_id=4 (температура, раз в 10 сек).
 ## Дашборд
 После запуска backend и симулятора откройте: http://localhost:8000/
 Интерфейс обновляется автоматически (polling каждые 2-5 секунд).
+
+## Telegram-бот
+1. Бот @my_training_hospital_monitor_bot.
+2. Запустите backend. `.venv\Scripts\activate
+                       uvicorn app.main:app --reload --host 0.0.0.0 --port 8000  `
+4. Запустите бота: `python bot.py`.
+5. Запустите симулятор: `python simulator.py --scenario bradycardia`.
