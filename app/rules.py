@@ -1,5 +1,6 @@
+import asyncio
 import asyncpg
-from datetime import datetime, timezone
+from app.notifier import send_telegram_alert
 
 async def evaluate_reading(conn: asyncpg.Connection, sensor_id: int, value: float, reading_id: int) -> None:
 
@@ -52,9 +53,9 @@ async def evaluate_reading(conn: asyncpg.Connection, sensor_id: int, value: floa
             if t["min_value"] is not None and t["max_value"] is not None:
                 msg += f"{t['min_value']} - {t['max_value']}"
             elif t["min_value"] is not None:
-                msg += f">= {t['min_value']}"
+                msg += f"≥ {t['min_value']}"
             else:
-                msg += f"<= {t['max_value']}"
+                msg += f"≤ {t['max_value']}"
 
             # Дедупликация и вставка
             inserted = await conn.fetchval(
@@ -70,3 +71,6 @@ async def evaluate_reading(conn: asyncpg.Connection, sensor_id: int, value: floa
             # Здесь в будущем будем вызывать отправку в Telegram.
             if inserted:
                 print(f"[ALERT] Created {t['level']} for sensor {sensor_id}: {msg}")
+                asyncio.create_task(
+                    send_telegram_alert(inserted, sensor["type"], t["level"], msg)
+                )
