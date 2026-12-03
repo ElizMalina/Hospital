@@ -30,3 +30,8 @@ sensor_id=4 (температура, раз в 10 сек).
 - `db/queries.sql` — набор SQL-запросов для защиты.
 - `EXPLAIN ANALYZE` показывает использование индекса `idx_readings_sensor_ts` для быстрого поиска последних данных.
 - API: `/api/stats/hourly`, `/api/stats/reaction`, `/api/stats/compare-hr`.
+
+
+## Дашборд
+После запуска backend и симулятора откройте: http://localhost:8000/
+Интерфейс обновляется автоматически (polling каждые 2-5 секунд).
