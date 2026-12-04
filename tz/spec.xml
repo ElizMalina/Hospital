@@ -15,10 +15,14 @@
     <data_section>
         <table name="patients">
             <columns>
-                <column name="id" type="BIGINT GENERATED ALWAYS AS IDENTITY" key="PK" nullable="false">Уникальный идентификатор пациента</column>
-                <column name="code" type="TEXT" key="UNIQUE" nullable="false">Уникальный строковый код (например, P-001). Без персональных данных.</column>
-                <column name="age" type="SMALLINT" nullable="true">Возраст пациента</column>
+                <column name="id" type="BIGINT (int8)" key="PK" nullable="false">Уникальный идентификатор пациента (GENERATED ALWAYS AS IDENTITY)</column>
+                <column name="code" type="TEXT" key="UNIQUE" nullable="false">Уникальный строковый код (например, P-001)</column>
+                <column name="last_name" type="TEXT" nullable="true">Фамилия пациента</column>
+                <column name="first_name" type="TEXT" nullable="true">Имя пациента</column>
+                <column name="middle_name" type="TEXT" nullable="true">Отчество пациента</column>
+                <column name="age" type="SMALLINT (int2)" nullable="true">Возраст пациента (0-130)</column>
                 <column name="bed" type="TEXT" nullable="true">Номер койки/палаты</column>
+                <column name="notes" type="TEXT" nullable="true">Дополнительные заметки о пациенте</column>
                 <column name="created_at" type="TIMESTAMPTZ" nullable="false">Время добавления записи (по умолчанию now())</column>
             </columns>
             <table_constraints>Возраст ограничен диапазоном от 0 до 130 (CHECK).</table_constraints>
@@ -26,11 +30,11 @@
 
         <table name="sensors">
             <columns>
-                <column name="id" type="BIGINT GENERATED ALWAYS AS IDENTITY" key="PK" nullable="false">Уникальный идентификатор датчика</column>
-                <column name="patient_id" type="BIGINT" key="FK" nullable="false">Ссылка на patients(id)</column>
+                <column name="id" type="BIGINT (int8)" key="PK" nullable="false">Уникальный идентификатор датчика (GENERATED ALWAYS AS IDENTITY)</column>
+                <column name="patient_id" type="BIGINT (int8)" key="FK" nullable="false">Ссылка на patients(id)</column>
                 <column name="type" type="TEXT" nullable="false">Тип датчика: heart_rate_ppg, spo2, heart_rate_ecg, temperature</column>
                 <column name="unit" type="TEXT" nullable="false">Единица измерения (bpm, %, °C)</column>
-                <column name="status" type="TEXT" nullable="false">Статус активности: active, inactive</column>
+                <column name="status" type="TEXT" nullable="false">Статус активности: active, inactive (по умолчанию active)</column>
                 <column name="created_at" type="TIMESTAMPTZ" nullable="false">Время регистрации датчика</column>
             </columns>
             <indexes>
@@ -41,9 +45,9 @@
 
         <table name="readings">
             <columns>
-                <column name="id" type="BIGINT GENERATED ALWAYS AS IDENTITY" key="PK" nullable="false">Уникальный идентификатор измерения</column>
-                <column name="sensor_id" type="BIGINT" key="FK" nullable="false">Ссылка на sensors(id)</column>
-                <column name="ts" type="TIMESTAMPTZ" nullable="false">Временная метка измерения</column>
+                <column name="id" type="BIGINT (int8)" key="PK" nullable="false">Уникальный идентификатор измерения (GENERATED ALWAYS AS IDENTITY)</column>
+                <column name="sensor_id" type="BIGINT (int8)" key="FK" nullable="false">Ссылка на sensors(id)</column>
+                <column name="ts" type="TIMESTAMPTZ" nullable="false">Временная метка измерения (по умолчанию now())</column>
                 <column name="value" type="NUMERIC" nullable="false">Числовое значение показателя</column>
             </columns>
             <indexes>
@@ -54,12 +58,13 @@
 
         <table name="thresholds">
             <columns>
-                <column name="id" type="BIGINT GENERATED ALWAYS AS IDENTITY" key="PK" nullable="false">Уникальный идентификатор порога</column>
-                <column name="sensor_id" type="BIGINT" key="FK" nullable="false">Ссылка на sensors(id)</column>
+                <column name="id" type="BIGINT (int8)" key="PK" nullable="false">Уникальный идентификатор порога (GENERATED ALWAYS AS IDENTITY)</column>
+                <column name="sensor_id" type="BIGINT (int8)" key="FK" nullable="false">Ссылка на sensors(id)</column>
                 <column name="min_value" type="NUMERIC" nullable="true">Нижняя граница нормы</column>
                 <column name="max_value" type="NUMERIC" nullable="true">Верхняя граница нормы</column>
                 <column name="level" type="TEXT" nullable="false">Уровень тревоги: warning, critical</column>
-                <column name="duration_sec" type="INT" nullable="false">Время (в секундах), которое должно держаться отклонение</column>
+                <column name="duration_sec" type="INT (int4)" nullable="false">Время (в секундах), которое должно держаться отклонение (по умолчанию 0)</column>
+                <column name="created_at" type="TIMESTAMPTZ" nullable="false">Время создания порога</column>
             </columns>
             <indexes>
                 <index>idx_thresholds_sensor ON thresholds(sensor_id)</index>
@@ -69,15 +74,16 @@
 
         <table name="alerts">
             <columns>
-                <column name="id" type="BIGINT GENERATED ALWAYS AS IDENTITY" key="PK" nullable="false">Уникальный идентификатор алерта</column>
-                <column name="patient_id" type="BIGINT" key="FK" nullable="false">Ссылка на patients(id)</column>
-                <column name="sensor_id" type="BIGINT" key="FK" nullable="false">Ссылка на sensors(id)</column>
-                <column name="reading_id" type="BIGINT" key="FK" nullable="true">Ссылка на readings(id), вызвавшее тревогу</column>
+                <column name="id" type="BIGINT (int8)" key="PK" nullable="false">Уникальный идентификатор алерта (GENERATED ALWAYS AS IDENTITY)</column>
+                <column name="patient_id" type="BIGINT (int8)" key="FK" nullable="false">Ссылка на patients(id)</column>
+                <column name="sensor_id" type="BIGINT (int8)" key="FK" nullable="false">Ссылка на sensors(id)</column>
+                <column name="reading_id" type="BIGINT (int8)" key="FK" nullable="true">Ссылка на readings(id), вызвавшее тревогу</column>
                 <column name="level" type="TEXT" nullable="false">Уровень: warning, critical</column>
                 <column name="message" type="TEXT" nullable="false">Текст сообщения для врача</column>
-                <column name="status" type="TEXT" nullable="false">Статус: new, acknowledged, resolved</column>
+                <column name="status" type="TEXT" nullable="false">Статус: new, acknowledged, resolved (по умолчанию new)</column>
                 <column name="created_at" type="TIMESTAMPTZ" nullable="false">Время создания</column>
                 <column name="acknowledged_at" type="TIMESTAMPTZ" nullable="true">Время принятия врачом</column>
+                <column name="acknowledged_by" type="TEXT" nullable="true">Кто именно принял алерт (ФИО или ID медсестры)</column>
                 <column name="resolved_at" type="TIMESTAMPTZ" nullable="true">Время закрытия</column>
             </columns>
             <indexes>
@@ -93,11 +99,11 @@
 
         <table name="audit_log">
             <columns>
-                <column name="id" type="BIGINT GENERATED ALWAYS AS IDENTITY" key="PK" nullable="false">Уникальный идентификатор записи</column>
+                <column name="id" type="BIGINT (int8)" key="PK" nullable="false">Уникальный идентификатор записи (GENERATED ALWAYS AS IDENTITY)</column>
                 <column name="actor" type="TEXT" nullable="true">Кто выполнил действие (врач, система)</column>
                 <column name="action" type="TEXT" nullable="false">Действие (ack, resolve)</column>
                 <column name="entity" type="TEXT" nullable="false">Сущность (alert)</column>
-                <column name="entity_id" type="BIGINT" nullable="true">ID сущности</column>
+                <column name="entity_id" type="BIGINT (int8)" nullable="true">ID сущности</column>
                 <column name="ts" type="TIMESTAMPTZ" nullable="false">Время действия</column>
             </columns>
             <indexes>
@@ -108,6 +114,7 @@
         <integrity_constraints>
             Все таблицы (кроме patients) используют внешние ключи (FOREIGN KEY) с правилом ON DELETE CASCADE.
             Это гарантирует, что при удалении пациента автоматически удаляются его датчики, а при удалении датчика — все его показания, пороги и алерты.
+            Использование типов BIGINT (int8) для ID обеспечивает достаточный запас для хранения временных рядов.
         </integrity_constraints>
     </data_section>
     
@@ -115,12 +122,12 @@
         <role>
             <role_name>Медицинская сестра</role_name>
             <responsibility>Мониторинг дашборда, реагирование на первичные алерты, подтверждение (acknowledged) тревог через Telegram-бот.</responsibility>
-            <user_count>2</user_count>
+            <user_count>1 (в рамках демонстрации)</user_count>
         </role>
         <role>
             <role_name>Врач</role_name>
             <responsibility>Анализ истории показателей, закрытие (resolved) алертов после осмотра пациента, просмотр статистики.</responsibility>
-            <user_count>1</user_count>
+            <user_count>1 (в рамках демонстрации)</user_count>
         </role>
         <role>
             <role_name>Администратор системы</role_name>
