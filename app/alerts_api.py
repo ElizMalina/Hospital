@@ -26,6 +26,7 @@ async def list_alerts(status: str = "new"):
 
 @router.post("/{alert_id}/ack")
 async def acknowledge_alert(alert_id: int):
+    print(f"[API] Получен запрос ACK для алерта ID={alert_id}")
     """Медсестра нажала 'Принять'"""
     p = pool()
     async with p.acquire() as conn:
@@ -38,6 +39,7 @@ async def acknowledge_alert(alert_id: int):
                 alert_id
             )
             if not row:
+                print(f"[API] Алерт ID={alert_id} не найден или уже не 'new'")
                 raise HTTPException(404, "Alert not found or already handled")
             
             # Пишем в аудит

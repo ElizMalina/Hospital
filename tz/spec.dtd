@@ -1,0 +1,40 @@
+<!ELEMENT technical_specification (name, description, domain, data_section, roles_section, interface_section, tech_stack, testing)>
+
+<!ELEMENT name (#PCDATA)>
+<!ELEMENT description (#PCDATA)>
+<!ELEMENT domain (#PCDATA)>
+
+<!ELEMENT data_section (table+, integrity_constraints)>
+<!ELEMENT table (columns, indexes?, table_constraints?)>
+<!ATTLIST table name CDATA #REQUIRED>
+
+<!ELEMENT columns (column+)>
+<!ELEMENT column (#PCDATA)>
+<!ATTLIST column 
+    name CDATA #REQUIRED 
+    type CDATA #REQUIRED 
+    key CDATA #IMPLIED 
+    nullable CDATA "true"
+>
+
+<!ELEMENT indexes (index+)>
+<!ELEMENT index (#PCDATA)>
+
+<!ELEMENT table_constraints (#PCDATA)>
+<!ELEMENT integrity_constraints (#PCDATA)>
+
+<!ELEMENT roles_section (role+)>
+<!ELEMENT role (role_name, responsibility, user_count)>
+<!ELEMENT role_name (#PCDATA)>
+<!ELEMENT responsibility (#PCDATA)>
+<!ELEMENT user_count (#PCDATA)>
+
+<!ELEMENT interface_section (ui, api)>
+<!ELEMENT ui (#PCDATA)>
+<!ELEMENT api (#PCDATA)>
+
+<!ELEMENT tech_stack (language, dbms)>
+<!ELEMENT language (#PCDATA)>
+<!ELEMENT dbms (#PCDATA)>
+
+<!ELEMENT testing (#PCDATA)>

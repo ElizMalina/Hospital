@@ -1,0 +1,147 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE technical_specification SYSTEM "spec.dtd">
+<technical_specification>
+    <name>Система мониторинга состояния пациента</name>
+    
+    <description>
+        Учебный прототип системы сбора и обработки телеметрии с датчиков. 
+        Система считывает данные с аппаратных датчиков (STM32, MAX30102) и программного 
+        симулятора, сохраняет их в базу данных, анализирует по заданным правилам и 
+        формирует уведомления медицинскому персоналу при критических отклонениях.
+    </description>
+    
+    <domain>Здравоохранение, телемедицина, IoT в медицине</domain>
+    
+    <data_section>
+        <table name="patients">
+            <columns>
+                <column name="id" type="BIGINT GENERATED ALWAYS AS IDENTITY" key="PK" nullable="false">Уникальный идентификатор пациента</column>
+                <column name="code" type="TEXT" key="UNIQUE" nullable="false">Уникальный строковый код (например, P-001). Без персональных данных.</column>
+                <column name="age" type="SMALLINT" nullable="true">Возраст пациента</column>
+                <column name="bed" type="TEXT" nullable="true">Номер койки/палаты</column>
+                <column name="created_at" type="TIMESTAMPTZ" nullable="false">Время добавления записи (по умолчанию now())</column>
+            </columns>
+            <table_constraints>Возраст ограничен диапазоном от 0 до 130 (CHECK).</table_constraints>
+        </table>
+
+        <table name="sensors">
+            <columns>
+                <column name="id" type="BIGINT GENERATED ALWAYS AS IDENTITY" key="PK" nullable="false">Уникальный идентификатор датчика</column>
+                <column name="patient_id" type="BIGINT" key="FK" nullable="false">Ссылка на patients(id)</column>
+                <column name="type" type="TEXT" nullable="false">Тип датчика: heart_rate_ppg, spo2, heart_rate_ecg, temperature</column>
+                <column name="unit" type="TEXT" nullable="false">Единица измерения (bpm, %, °C)</column>
+                <column name="status" type="TEXT" nullable="false">Статус активности: active, inactive</column>
+                <column name="created_at" type="TIMESTAMPTZ" nullable="false">Время регистрации датчика</column>
+            </columns>
+            <indexes>
+                <index>idx_sensors_patient ON sensors(patient_id)</index>
+            </indexes>
+            <table_constraints>ON DELETE CASCADE (при удалении пациента удаляются его датчики).</table_constraints>
+        </table>
+
+        <table name="readings">
+            <columns>
+                <column name="id" type="BIGINT GENERATED ALWAYS AS IDENTITY" key="PK" nullable="false">Уникальный идентификатор измерения</column>
+                <column name="sensor_id" type="BIGINT" key="FK" nullable="false">Ссылка на sensors(id)</column>
+                <column name="ts" type="TIMESTAMPTZ" nullable="false">Временная метка измерения</column>
+                <column name="value" type="NUMERIC" nullable="false">Числовое значение показателя</column>
+            </columns>
+            <indexes>
+                <index>idx_readings_sensor_ts ON readings(sensor_id, ts DESC)</index>
+            </indexes>
+            <table_constraints>ON DELETE CASCADE. Индекс необходим для быстрого поиска последних показаний (DISTINCT ON).</table_constraints>
+        </table>
+
+        <table name="thresholds">
+            <columns>
+                <column name="id" type="BIGINT GENERATED ALWAYS AS IDENTITY" key="PK" nullable="false">Уникальный идентификатор порога</column>
+                <column name="sensor_id" type="BIGINT" key="FK" nullable="false">Ссылка на sensors(id)</column>
+                <column name="min_value" type="NUMERIC" nullable="true">Нижняя граница нормы</column>
+                <column name="max_value" type="NUMERIC" nullable="true">Верхняя граница нормы</column>
+                <column name="level" type="TEXT" nullable="false">Уровень тревоги: warning, critical</column>
+                <column name="duration_sec" type="INT" nullable="false">Время (в секундах), которое должно держаться отклонение</column>
+            </columns>
+            <indexes>
+                <index>idx_thresholds_sensor ON thresholds(sensor_id)</index>
+            </indexes>
+            <table_constraints>CHECK (min_value IS NOT NULL OR max_value IS NOT NULL). ON DELETE CASCADE.</table_constraints>
+        </table>
+
+        <table name="alerts">
+            <columns>
+                <column name="id" type="BIGINT GENERATED ALWAYS AS IDENTITY" key="PK" nullable="false">Уникальный идентификатор алерта</column>
+                <column name="patient_id" type="BIGINT" key="FK" nullable="false">Ссылка на patients(id)</column>
+                <column name="sensor_id" type="BIGINT" key="FK" nullable="false">Ссылка на sensors(id)</column>
+                <column name="reading_id" type="BIGINT" key="FK" nullable="true">Ссылка на readings(id), вызвавшее тревогу</column>
+                <column name="level" type="TEXT" nullable="false">Уровень: warning, critical</column>
+                <column name="message" type="TEXT" nullable="false">Текст сообщения для врача</column>
+                <column name="status" type="TEXT" nullable="false">Статус: new, acknowledged, resolved</column>
+                <column name="created_at" type="TIMESTAMPTZ" nullable="false">Время создания</column>
+                <column name="acknowledged_at" type="TIMESTAMPTZ" nullable="true">Время принятия врачом</column>
+                <column name="resolved_at" type="TIMESTAMPTZ" nullable="true">Время закрытия</column>
+            </columns>
+            <indexes>
+                <index>idx_alerts_status_created ON alerts(status, created_at DESC)</index>
+                <index>uq_alerts_open ON alerts(sensor_id, level) WHERE status IN ('new','acknowledged')</index>
+            </indexes>
+            <table_constraints>
+                CHECK (level IN ('warning','critical')). 
+                CHECK (status IN ('new','acknowledged','resolved')). 
+                Частичный уникальный индекс uq_alerts_open запрещает дублирование открытых алертов по одному датчику.
+            </table_constraints>
+        </table>
+
+        <table name="audit_log">
+            <columns>
+                <column name="id" type="BIGINT GENERATED ALWAYS AS IDENTITY" key="PK" nullable="false">Уникальный идентификатор записи</column>
+                <column name="actor" type="TEXT" nullable="true">Кто выполнил действие (врач, система)</column>
+                <column name="action" type="TEXT" nullable="false">Действие (ack, resolve)</column>
+                <column name="entity" type="TEXT" nullable="false">Сущность (alert)</column>
+                <column name="entity_id" type="BIGINT" nullable="true">ID сущности</column>
+                <column name="ts" type="TIMESTAMPTZ" nullable="false">Время действия</column>
+            </columns>
+            <indexes>
+                <index>idx_audit_ts ON audit_log(ts DESC)</index>
+            </indexes>
+        </table>
+
+        <integrity_constraints>
+            Все таблицы (кроме patients) используют внешние ключи (FOREIGN KEY) с правилом ON DELETE CASCADE.
+            Это гарантирует, что при удалении пациента автоматически удаляются его датчики, а при удалении датчика — все его показания, пороги и алерты.
+        </integrity_constraints>
+    </data_section>
+    
+    <roles_section>
+        <role>
+            <role_name>Медицинская сестра</role_name>
+            <responsibility>Мониторинг дашборда, реагирование на первичные алерты, подтверждение (acknowledged) тревог через Telegram-бот.</responsibility>
+            <user_count>2</user_count>
+        </role>
+        <role>
+            <role_name>Врач</role_name>
+            <responsibility>Анализ истории показателей, закрытие (resolved) алертов после осмотра пациента, просмотр статистики.</responsibility>
+            <user_count>1</user_count>
+        </role>
+        <role>
+            <role_name>Администратор системы</role_name>
+            <responsibility>Настройка порогов (thresholds), управление датчиками, очистка старых данных (retention policy).</responsibility>
+            <user_count>1</user_count>
+        </role>
+    </roles_section>
+    
+    <interface_section>
+        <ui>Веб-дашборд (HTML + JS + Chart.js) с темной темой, автоматическим обновлением карточек показателей (polling каждые 2 сек) и графиков.</ui>
+        <api>REST API (Swagger UI). Эндпоинты: POST /api/readings, GET /api/patients/{id}/latest, POST /api/alerts/{id}/ack, POST /api/alerts/{id}/resolve, GET /api/stats/*.</api>
+    </interface_section>
+    
+    <tech_stack>
+        <language>Python 3.12 (FastAPI, asyncpg, aiogram)</language>
+        <dbms>PostgreSQL 16 (Docker)</dbms>
+    </tech_stack>
+    
+    <testing>
+        Функциональное тестирование API через Swagger UI и Postman. 
+        Нагрузочное тестирование генератором данных (simulator.py) с частотой 1 запрос/сек. 
+        Проверка сценариев отказа (брадикардия, тахикардия, пауза, лихорадка).
+    </testing>
+</technical_specification>
