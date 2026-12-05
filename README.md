@@ -51,6 +51,7 @@ python simulator.py --scenario bradycardia --duration 60
 ### 5. Аналитика
 
 Схема базы данных (сгенерирована в DBeaver). Основные связи: Пациент 1:N Датчики, Датчики 1:N Показания (readings) и Пороги (thresholds).
+
 ![Схема базы данных](Hospital_diagram.png)
 
 #### User Stories
