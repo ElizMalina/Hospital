@@ -50,7 +50,7 @@ python simulator.py --scenario bradycardia --duration 60
 
 ### 5. Аналитика
 
-Схема базы данных https://er_diagram.png/. Основные связи: Пациент 1:N Датчики, Датчики 1:N Показания (readings) и Пороги (thresholds).
+Схема базы данных https://Hospital_diagram.png/ . Основные связи: Пациент 1:N Датчики, Датчики 1:N Показания (readings) и Пороги (thresholds).
 
 #### User Stories
 Медсестра: Медсестра получает мгновенные уведомления в Telegram при падении пульса пациента ниже 50 уд/мин, чтобы оперативно оказать помощь.
