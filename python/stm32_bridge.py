@@ -4,7 +4,7 @@ from collections import deque
 import time
 from scipy.signal import butter, filtfilt, find_peaks
 
-PORT = 'COM3'
+PORT = 'COM8'
 BAUD = 115200
 FS = 25
 WINDOW_SEC = 8
@@ -24,6 +24,10 @@ SPO2_MAX = 100
 
 AC_MODE = 'rms'
 SMOOTH_ALPHA = 0.4
+
+API_URL = "http://127.0.0.1:8000/api/readings"
+SENSOR_ID_PPG = 1      
+SENSOR_ID_SPO2 = 2     
 
 ir_buf = deque(maxlen=WINDOW_SIZE)
 red_buf = deque(maxlen=WINDOW_SIZE)
@@ -95,44 +99,75 @@ def smooth(new_val, old_val):
         return new_val
     return SMOOTH_ALPHA * new_val + (1 - SMOOTH_ALPHA) * old_val
 
+def send_to_api(client, sensor_id, value):
+    try:
+        # Отключаем прокси, чтобы локальные запросы не блокировались
+        resp = client.post(API_URL, json={"sensor_id": sensor_id, "value": value})
+        if resp.status_code == 201:
+            print(f"  -> [БД] Отправлено: датчик {sensor_id}, значение {value}")
+        else:
+            print(f"  -> [ОШИБКА БД] Код {resp.status_code}: {resp.text}")
+    except Exception as e:
+        print(f"  -> [ОШИБКА СЕТИ] {e}")
+
 def main():
     global hr_smooth, spo2_smooth
 
-    ser = serial.Serial(PORT, BAUD, timeout=1)
+    print(f"Открываем порт {PORT}...")
+    try:
+        ser = serial.Serial(PORT, BAUD, timeout=1)
+    except Exception as e:
+        print(f"ОШИБКА: Не удалось открыть порт {PORT}. Убедитесь, что STM32 подключен. {e}")
+        return
+
+    print("Порт открыт! Ожидание данных с датчика (приложите палец)...")
     last = time.time()
 
-    while True:
-        line = ser.readline().decode('utf-8', errors='ignore').strip()
-        if not line or 'IR=' not in line:
-            continue
-        try:
-            parts = line.split()
-            ir_val = int(parts[0].split('=')[1])
-            red_val = int(parts[1].split('=')[1])
-        except (IndexError, ValueError):
-            continue
 
-        ir_buf.append(ir_val)
-        red_buf.append(red_val)
+    with httpx.Client(trust_env=False, timeout=2.0) as client:
+        while True:
+            try:
+                line = ser.readline().decode('utf-8', errors='ignore').strip()
+                if not line or 'IR=' not in line:
+                    continue
 
-        if time.time() - last >= 1.0 and len(ir_buf) == WINDOW_SIZE:
-            last = time.time()
+                parts = line.split()
+                ir_val = int(parts[0].split('=')[1])
+                red_val = int(parts[1].split('=')[1])
 
-            if np.mean(ir_buf) < FINGER_THRESHOLD:
-                print("-- --")
-                hr_smooth = None
-                spo2_smooth = None
-                continue
+                ir_buf.append(ir_val)
+                red_buf.append(red_val)
 
-            hr = calc_hr(ir_buf)
-            spo2 = calc_spo2(ir_buf, red_buf)
+                if time.time() - last >= 1.0 and len(ir_buf) == WINDOW_SIZE:
+                    last = time.time()
 
-            hr_smooth = smooth(hr, hr_smooth)
-            spo2_smooth = smooth(spo2, spo2_smooth)
+                    if np.mean(ir_buf) < FINGER_THRESHOLD:
+                        print("Палец не обнаружен...")
+                        hr_smooth = None
+                        spo2_smooth = None
+                        continue
 
-            hr_str = str(int(round(hr_smooth))) if hr_smooth is not None else "--"
-            spo2_str = str(int(round(spo2_smooth))) if spo2_smooth is not None else "--"
-            print(f"{hr_str} {spo2_str}")
+                    hr = calc_hr(ir_buf)
+                    spo2 = calc_spo2(ir_buf, red_buf)
+
+                    hr_smooth = smooth(hr, hr_smooth)
+                    spo2_smooth = smooth(spo2, spo2_smooth)
+
+                    hr_str = str(int(round(hr_smooth))) if hr_smooth is not None else "--"
+                    spo2_str = str(int(round(spo2_smooth))) if spo2_smooth is not None else "--"
+                    print(f"Показания: Пульс={hr_str}, SpO2={spo2_str}")
+
+                    # Отправляем в базу
+                    if hr_smooth is not None:
+                        send_to_api(client, SENSOR_ID_PPG, int(round(hr_smooth)))
+                    if spo2_smooth is not None:
+                        send_to_api(client, SENSOR_ID_SPO2, int(round(spo2_smooth)))
+                        
+            except KeyboardInterrupt:
+                print("\nЗавершение работы...")
+                break
+            except Exception as e:
+                print(f"Ошибка чтения: {e}")
 
 if __name__ == '__main__':
     main()
