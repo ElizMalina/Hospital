@@ -127,7 +127,7 @@
             <div class="card-time" id="time-3">Ожидание...</div>
         </div>
         <div class="card" id="card-4">
-            <div class="card-title">Температура (DS18B20)</div>
+            <div class="card-title">Температура (Симулятор)</div>
             <div><span class="card-value" id="val-4">--</span><span class="card-unit">°C</span></div>
             <div class="card-time" id="time-4">Ожидание...</div>
         </div>
@@ -192,25 +192,45 @@
                 const data = await res.json();
                 document.getElementById('conn-status').style.backgroundColor = 'var(--accent-green)';
 
+                const now = new Date().getTime(); // Текущее время клиента
+
                 data.forEach(item => {
                     const id = item.sensor_id;
                     const elValue = document.getElementById(`val-${id}`);
                     const elTime = document.getElementById(`time-${id}`);
                     const elCard = document.getElementById(`card-${id}`);
 
-                    if (item.value !== null) {
-                        elValue.textContent = item.value;
-                        const date = new Date(item.ts);
-                        elTime.textContent = `Обновлено: ${date.toLocaleTimeString()}`;
-                        
-                        // Простая подсветка для демо
-                        if (id === 1 || id === 3) { // Пульс
-                            if (item.value < 50 || item.value > 120) elCard.classList.add('alert-active');
-                            else elCard.classList.remove('alert-active');
-                        } else if (id === 4) { // Температура
-                            if (item.value > 38.0) elCard.classList.add('alert-active');
-                            else elCard.classList.remove('alert-active');
+                    if (item.value !== null && item.ts) {
+                        const lastUpdate = new Date(item.ts).getTime();
+                        const diffSeconds = (now - lastUpdate) / 1000; // Разница в секундах
+
+                        // Если данные пришли меньше 15 секунд назад
+                        if (diffSeconds <= 15) {
+                            elValue.textContent = item.value;
+                            const date = new Date(item.ts);
+                            elTime.textContent = `Обновлено: ${date.toLocaleTimeString()}`;
+                            elValue.style.color = ''; // Возвращаем стандартный цвет
+                            
+                            // Подсветка
+                            if (id === 1 || id === 3) {
+                                if (item.value < 50 || item.value > 120) elCard.classList.add('alert-active');
+                                else elCard.classList.remove('alert-active');
+                            } else if (id === 4) {
+                                if (item.value > 38.0) elCard.classList.add('alert-active');
+                                else elCard.classList.remove('alert-active');
+                            }
+                        } else {
+                            // Данные устарели (потеря связи)
+                            elValue.textContent = '--';
+                            elValue.style.color = 'var(--text-muted)';
+                            elTime.textContent = 'Нет данных (потеря связи)';
+                            elCard.classList.remove('alert-active'); // Убираем красную рамку, т.к. данных нет
                         }
+                    } else {
+                        // Данных не было вообще
+                        elValue.textContent = '--';
+                        elTime.textContent = 'Ожидание...';
+                        elCard.classList.remove('alert-active');
                     }
                 });
             } catch (e) {
@@ -218,6 +238,7 @@
                 console.error("Ошибка получения данных", e);
             }
         }
+
 
         async function updateAlerts() {
             try {
