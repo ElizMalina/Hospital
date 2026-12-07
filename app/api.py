@@ -2,6 +2,7 @@ from fastapi import APIRouter, HTTPException
 from app.db import pool
 from app.schemas import ReadingIn, ReadingOut, LatestReading
 from app.rules import evaluate_reading
+import asyncpg
 
 router = APIRouter(prefix="/api", tags=["readings"])
 
@@ -36,18 +37,24 @@ async def add_reading(r: ReadingIn):
 @router.get("/patients/{patient_id}/latest", response_model=list[LatestReading])
 async def latest(patient_id: int):
     p = pool()
-    rows = await p.fetch("""
-        SELECT DISTINCT ON (s.id)
-               s.id         AS sensor_id,
-               s.type       AS type,
-               s.unit       AS unit,
-               r.value      AS value,
-               r.ts         AS ts
-        FROM sensors s
-        LEFT JOIN readings r ON r.sensor_id = s.id
-        WHERE s.patient_id = $1
-        ORDER BY s.id, r.ts DESC
-    """, patient_id)
+    try:
+        rows = await p.fetch("""
+            SELECT DISTINCT ON (s.id)
+                s.id         AS sensor_id,
+                s.type       AS type,
+                s.unit       AS unit,
+                r.value      AS value,
+                r.ts         AS ts
+            FROM sensors s
+            LEFT JOIN readings r ON r.sensor_id = s.id
+            WHERE s.patient_id = $1
+            ORDER BY s.id, r.ts DESC
+        """, patient_id)
+    except asyncpg.exceptions.UndefinedTableError:
+        raise HTTPException(
+            status_code=500, 
+            detail="Таблица sensors или readings не существует. Выполните schema.sql."
+        )
     if not rows:
         raise HTTPException(404, f"patient_id={patient_id} not found or has no sensors")
     return [dict(r) for r in rows]

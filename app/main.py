@@ -1,7 +1,9 @@
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse
+import asyncpg
+from fastapi import FastAPI, Request, status
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates 
+import logging
 
 from app.config import settings
 from app.db import init_pool, close_pool
@@ -16,9 +18,20 @@ async def lifespan(app: FastAPI):
     yield
     await close_pool()
 
+logger = logging.getLogger("uvicorn.error")
 app = FastAPI(title="Hospital Monitor", lifespan=lifespan)
 
 templates = Jinja2Templates(directory="app/templates")
+
+# Глобальный обработчик ошибок БД
+@app.exception_handler(asyncpg.exceptions.PostgresError)
+async def postgres_exception_handler(request: Request, exc: asyncpg.exceptions.PostgresError):
+    logger.error(f"Ошибка БД при запросе {request.url.path}: {exc}")
+    
+    return JSONResponse(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        content={"detail": "Ошибка базы данных. Администратор уже уведомлен."}
+    )
 
 app.include_router(readings_router)
 app.include_router(alerts_router)
