@@ -13,7 +13,7 @@ import httpx
 SENSOR_HR_ECG = 3
 SENSOR_TEMP = 4
 
-DEFAULT_URL = "http://127.0.0.1:8000/api/readings"
+DEFAULT_URL = "http://127.0.0.1:8000/api/readings"  
 
 
 class Scenario(str, Enum):

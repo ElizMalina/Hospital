@@ -5,7 +5,6 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates 
 import logging
 
-from app.config import settings
 from app.db import init_pool, close_pool
 
 from app.api import router as readings_router

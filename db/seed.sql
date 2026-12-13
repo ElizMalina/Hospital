@@ -1,5 +1,5 @@
 --1. Пациент
-INSERT INTO patients (code, age, bed) VALUES ('P-001', 67, '101-A');
+INSERT INTO patients (code, last_name, first_name, middle_name, age, bed) VALUES ('P-001', 'Иванов', 'Иван','Иванович', 67, '101-A');
 
 --2. Датчики. sensor_id 1..4 распределяются в порядке вставки.
 INSERT INTO sensors (patient_id, type, unit)

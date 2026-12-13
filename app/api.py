@@ -22,11 +22,16 @@ async def add_reading(r: ReadingIn):
                     "INSERT INTO readings (sensor_id, ts, value) VALUES ($1, $2, $3) RETURNING id",
                     r.sensor_id, r.ts, r.value,
                 )
+                if not reading_id:
+                    raise HTTPException(400, f"sensor_id={r.sensor_id} can not insert")
+            
             else:
                 reading_id = await conn.fetchval(
                     "INSERT INTO readings (sensor_id, value) VALUES ($1, $2) RETURNING id",
                     r.sensor_id, r.value,
                 )
+                if not reading_id:
+                    raise HTTPException(400, f"sensor_id={r.sensor_id} can not insert")
             
             # Передаем управление движку правил
             await evaluate_reading(conn, r.sensor_id, r.value, reading_id)

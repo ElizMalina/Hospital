@@ -9,7 +9,11 @@ async def init_pool() -> None:
         dsn=settings.database_url,
         min_size=1,
         max_size=5,
+        init_size=1,
         command_timeout=10,
+        server_settings={
+            "work_mem": "32MB",
+        },
     )
 
 async def close_pool() -> None:
