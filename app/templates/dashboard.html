@@ -1,10 +1,9 @@
-<!DOCTYPE html>
+\<!DOCTYPE html>
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Мониторинг пациента P-001</title>
-    <!-- Подключаем Chart.js для графиков -->
+    <title>Мониторинг пациента</title>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <style>
         :root {
@@ -38,8 +37,6 @@
         }
         h1 { margin: 0; font-size: 24px; font-weight: 500; }
         .status-dot { height: 12px; width: 12px; background-color: var(--accent-green); border-radius: 50%; display: inline-block; margin-right: 8px; }
-        
-        /* Сетка дашборда */
         .grid-container {
             display: grid;
             grid-template-columns: repeat(4, 1fr);
@@ -47,8 +44,6 @@
             gap: 20px;
             flex: 1;
         }
-        
-        /* Карточки с показателями */
         .card {
             background: var(--panel-bg);
             border-radius: 12px;
@@ -62,8 +57,6 @@
         .card-value { font-size: 36px; font-weight: bold; }
         .card-unit { font-size: 16px; color: var(--text-muted); margin-left: 5px; }
         .card-time { font-size: 12px; color: var(--text-muted); margin-top: 10px; }
-
-        /* Графики */
         .chart-container {
             grid-column: span 2;
             background: var(--panel-bg);
@@ -71,8 +64,6 @@
             padding: 15px;
             border: 1px solid var(--border-color);
         }
-
-        /* Панель алертов */
         .alerts-panel {
             grid-column: span 4;
             background: var(--panel-bg);
@@ -100,17 +91,20 @@
         .btn:hover { opacity: 0.8; }
         .btn-ack { background: #007bff; margin-right: 8px; }
         .btn-resolve { background: var(--accent-green); color: #000; }
+        .btn-back { background: #555; color: #fff; text-decoration: none; padding: 6px 12px; border-radius: 6px; font-size: 13px; margin-left: 15px; }
     </style>
 </head>
 <body>
 
     <header>
-        <h1>Мониторинг: Пациент P-001 (101-A)</h1>
+        <div>
+            <h1 id="header-title" style="display: inline-block;">Мониторинг: загрузка...</h1>
+            <a href="/" class="btn-back">← Все пациенты</a>
+        </div>
         <div><span class="status-dot" id="conn-status"></span> <span id="clock"></span></div>
     </header>
 
     <div class="grid-container">
-        <!-- Карточки данных -->
         <div class="card" id="card-1">
             <div class="card-title">Пульс PPG (MAX30102)</div>
             <div><span class="card-value" id="val-1">--</span><span class="card-unit">bpm</span></div>
@@ -122,17 +116,16 @@
             <div class="card-time" id="time-2">Ожидание...</div>
         </div>
         <div class="card" id="card-3">
-            <div class="card-title">Пульс ЭКГ (Симулятор)</div>
+            <div class="card-title">Пульс ЭКГ</div>
             <div><span class="card-value" id="val-3">--</span><span class="card-unit">bpm</span></div>
             <div class="card-time" id="time-3">Ожидание...</div>
         </div>
         <div class="card" id="card-4">
-            <div class="card-title">Температура (Симулятор)</div>
+            <div class="card-title">Температура</div>
             <div><span class="card-value" id="val-4">--</span><span class="card-unit">°C</span></div>
             <div class="card-time" id="time-4">Ожидание...</div>
         </div>
 
-        <!-- Графики -->
         <div class="chart-container">
             <canvas id="chart-pulse"></canvas>
         </div>
@@ -140,7 +133,6 @@
             <canvas id="chart-temp"></canvas>
         </div>
 
-        <!-- Алерты -->
         <div class="alerts-panel">
             <h2 style="margin-top:0; font-size: 18px;">Активные тревоги</h2>
             <div id="alerts-list">
@@ -150,8 +142,9 @@
     </div>
 
     <script>
+        const PATIENT_ID = {{ patient_id }};
 
-        // Инициализация графиков (Chart.js)
+        // ─── Графики ──────────────────────────────────────────
         const ctxPulse = document.getElementById('chart-pulse').getContext('2d');
         const chartPulse = new Chart(ctxPulse, {
             type: 'line',
@@ -183,51 +176,79 @@
             }
         });
 
+        // ─── Заголовок ────────────────────────────────────────
+        async function loadHeader() {
+            try {
+                const res = await fetch(`/api/patients`);
+                const patients = await res.json();
+                const me = patients.find(p => p.id === PATIENT_ID);
+                if (me) {
+                    const fio = [me.last_name, me.first_name].filter(Boolean).join(' ');
+                    document.getElementById('header-title').textContent =
+                        `Мониторинг: ${me.code} ${fio ? '(' + fio + ')' : ''} ${me.bed ? '— ' + me.bed : ''}`;
+                } else {
+                    document.getElementById('header-title').textContent = `Пациент ID=${PATIENT_ID} не найден (удалён)`;
+                }
+            } catch (e) {
+                document.getElementById('header-title').textContent = `Мониторинг: Пациент ID=${PATIENT_ID}`;
+            }
+        }
 
-        // Функции обновления данных
+        // ─── Карточки ─────────────────────────────────────────
         async function updateLatestReadings() {
             try {
-                const res = await fetch('/api/patients/1/latest');
+                const res = await fetch(`/api/patients/${PATIENT_ID}/latest`);
+                if (res.status === 404) {
+                    document.getElementById('header-title').textContent = 'Пациент не найден (удалён)';
+                    ['val-1','val-2','val-3','val-4'].forEach(id => {
+                        const el = document.getElementById(id);
+                        if (el) el.textContent = '--';
+                    });
+                    return;
+                }
                 if (!res.ok) throw new Error("API error");
                 const data = await res.json();
                 document.getElementById('conn-status').style.backgroundColor = 'var(--accent-green)';
 
-                const now = new Date().getTime(); // Текущее время клиента
+                const now = new Date().getTime();
+                const typeToCard = {
+                    'heart_rate_ppg': 1,
+                    'spo2':           2,
+                    'heart_rate_ecg': 3,
+                    'temperature':    4
+                };
 
                 data.forEach(item => {
-                    const id = item.sensor_id;
-                    const elValue = document.getElementById(`val-${id}`);
-                    const elTime = document.getElementById(`time-${id}`);
-                    const elCard = document.getElementById(`card-${id}`);
+                    const cardNum = typeToCard[item.type];
+                    if (!cardNum) return;
+                    const elValue = document.getElementById(`val-${cardNum}`);
+                    const elTime  = document.getElementById(`time-${cardNum}`);
+                    const elCard  = document.getElementById(`card-${cardNum}`);
 
                     if (item.value !== null && item.ts) {
-                        const lastUpdate = new Date(item.ts).getTime();
-                        const diffSeconds = (now - lastUpdate) / 1000; // Разница в секундах
-
-                        // Если данные пришли меньше 15 секунд назад
+                        const diffSeconds = (now - new Date(item.ts).getTime()) / 1000;
                         if (diffSeconds <= 15) {
                             elValue.textContent = item.value;
-                            const date = new Date(item.ts);
-                            elTime.textContent = `Обновлено: ${date.toLocaleTimeString()}`;
-                            elValue.style.color = ''; // Возвращаем стандартный цвет
-                            
-                            // Подсветка
-                            if (id === 1 || id === 3) {
+                            elTime.textContent = `Обновлено: ${new Date(item.ts).toLocaleTimeString()}`;
+                            elValue.style.color = '';
+
+                            if (item.type === 'heart_rate_ppg' || item.type === 'heart_rate_ecg') {
                                 if (item.value < 50 || item.value > 120) elCard.classList.add('alert-active');
                                 else elCard.classList.remove('alert-active');
-                            } else if (id === 4) {
+                            } else if (item.type === 'temperature') {
                                 if (item.value > 38.0) elCard.classList.add('alert-active');
+                                else elCard.classList.remove('alert-active');
+                            } else if (item.type === 'spo2') {
+                                if (item.value < 90) elCard.classList.add('alert-active');
                                 else elCard.classList.remove('alert-active');
                             }
                         } else {
-                            // Данные устарели (потеря связи)
                             elValue.textContent = '--';
                             elValue.style.color = 'var(--text-muted)';
                             elTime.textContent = 'Нет данных (потеря связи)';
-                            elCard.classList.remove('alert-active'); // Убираем красную рамку, т.к. данных нет
+                            elCard.classList.remove('alert-active');
                         }
                     } else {
-                        // Данных не было вообще
                         elValue.textContent = '--';
                         elTime.textContent = 'Ожидание...';
                         elCard.classList.remove('alert-active');
@@ -239,19 +260,21 @@
             }
         }
 
-
+        // ─── Алерты ───────────────────────────────────────────
         async function updateAlerts() {
             try {
-                const res = await fetch('/api/alerts?status=new');
+                const res = await fetch(`/api/alerts?status=new`);
                 const alerts = await res.json();
                 const container = document.getElementById('alerts-list');
-                
-                if (alerts.length === 0) {
+
+                const myAlerts = alerts.filter(a => a.patient_id === PATIENT_ID);
+
+                if (myAlerts.length === 0) {
                     container.innerHTML = '<div style="color: var(--text-muted)">Нет активных алертов. Всё в норме.</div>';
                     return;
                 }
 
-                container.innerHTML = alerts.map(a => `
+                container.innerHTML = myAlerts.map(a => `
                     <div class="alert-item ${a.level === 'warning' ? 'warning' : ''}">
                         <div class="alert-info">
                             <div class="alert-msg">${a.message}</div>
@@ -266,23 +289,22 @@
             } catch (e) { console.error("Ошибка получения алертов", e); }
         }
 
+        // ─── Графики ──────────────────────────────────────────
         async function updateCharts() {
             try {
-                // Запрос к stats API за последние 2 часа
                 const res = await fetch('/api/stats/compare-hr');
                 const data = await res.json();
-                
-                // Обновляем график пульса
+
                 const recent = data.slice(-30);
                 chartPulse.data.labels = recent.map(d => new Date(d.minute).toLocaleTimeString().slice(0, 5));
                 chartPulse.data.datasets[0].data = recent.map(d => d.ecg_bpm);
                 chartPulse.data.datasets[1].data = recent.map(d => d.ppg_bpm);
                 chartPulse.update();
 
-                // Для температуры в будем использовать локальный буфер на клиенте
-                const tempRes = await fetch('/api/patients/1/latest');
+                const tempRes = await fetch(`/api/patients/${PATIENT_ID}/latest`);
+                if (tempRes.status === 404) return;
                 const tempData = await tempRes.json();
-                const tempItem = tempData.find(i => i.sensor_id === 4);
+                const tempItem = tempData.find(i => i.type === 'temperature');
                 if (tempItem && tempItem.value) {
                     const nowStr = new Date().toLocaleTimeString().slice(0, 5);
                     if (chartTemp.data.labels[chartTemp.data.labels.length - 1] !== nowStr) {
@@ -298,24 +320,23 @@
             } catch (e) { console.error("Ошибка графиков", e); }
         }
 
-        // Обработка кнопок
+        // ─── Кнопки ───────────────────────────────────────────
         async function handleAlert(id, action) {
             await fetch(`/api/alerts/${id}/${action}`, { method: 'POST' });
-            updateAlerts(); // Сразу обновить список
+            updateAlerts();
         }
 
-        // 3. Таймеры и циклы
+        // ─── Таймеры ──────────────────────────────────────────
         setInterval(() => document.getElementById('clock').textContent = new Date().toLocaleTimeString(), 1000);
-        
-        // Первичная загрузка
+
+        loadHeader();
         updateLatestReadings();
         updateAlerts();
         updateCharts();
 
-        // Автообновление
-        setInterval(updateLatestReadings, 2000); 
-        setInterval(updateAlerts, 3000);         
-        setInterval(updateCharts, 5000);         
+        setInterval(updateLatestReadings, 2000);
+        setInterval(updateAlerts, 3000);
+        setInterval(updateCharts, 5000);
     </script>
 </body>
 </html>

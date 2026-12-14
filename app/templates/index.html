@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Hospital - Список пациентов</title>
+    <style>
+        :root {
+            --bg-color: #1a1a2e;
+            --panel-bg: #16213e;
+            --text-main: #e0e0e0;
+            --text-muted: #8b8b9e;
+            --accent-green: #00ff88;
+            --accent-red: #ff3366;
+            --accent-yellow: #ffcc00;
+            --border-color: #2b2b4a;
+        }
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            margin: 0;
+            padding: 40px;
+        }
+        h1 { margin-top: 0; }
+        .container { max-width: 1100px; margin: 0 auto; }
+        .card {
+            background: var(--panel-bg);
+            border-radius: 12px;
+            padding: 20px;
+            border: 1px solid var(--border-color);
+            margin-bottom: 20px;
+        }
+        table { width: 100%; border-collapse: collapse; }
+        th, td {
+            text-align: left;
+            padding: 12px;
+            border-bottom: 1px solid var(--border-color);
+        }
+        th { color: var(--text-muted); font-weight: normal; }
+        .btn {
+            padding: 8px 16px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: bold;
+            color: #fff;
+            text-decoration: none;
+            display: inline-block;
+            margin-right: 6px;
+        }
+        .btn-primary { background: #007bff; }
+        .btn-green { background: var(--accent-green); color: #000; }
+        .btn-red { background: var(--accent-red); }
+        .btn:hover { opacity: 0.8; }
+        input, select {
+            padding: 6px;
+            border-radius: 6px;
+            border: 1px solid var(--border-color);
+            background: var(--bg-color);
+            color: var(--text-main);
+        }
+        label { font-size: 12px; color: var(--text-muted); }
+        .sensor-block {
+            margin-bottom: 10px;
+            padding: 12px;
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            background: rgba(0,0,0,0.2);
+        }
+        .threshold-row {
+            display: flex;
+            gap: 10px;
+            margin-top: 8px;
+            flex-wrap: wrap;
+            align-items: flex-end;
+        }
+        .threshold-group {
+            display: flex;
+            gap: 6px;
+            align-items: center;
+        }
+        .badge {
+            padding: 3px 8px;
+            border-radius: 4px;
+            font-size: 11px;
+            font-weight: bold;
+        }
+        .badge-warning { background: var(--accent-yellow); color: #000; }
+        .badge-critical { background: var(--accent-red); color: #fff; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🏥 Hospital Monitor</h1>
+
+        <div class="card">
+            <h2>Добавить нового пациента</h2>
+            <form id="patient-form" style="display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end;">
+                <div>
+                    <label style="display: block; margin-bottom: 4px;">Код пациента *</label>
+                    <input type="text" id="p-code" required placeholder="P-002">
+                </div>
+                <div>
+                    <label style="display: block; margin-bottom: 4px;">ФИО</label>
+                    <input type="text" id="p-name" placeholder="Петров Пётр">
+                </div>
+                <div>
+                    <label style="display: block; margin-bottom: 4px;">Возраст</label>
+                    <input type="number" id="p-age" min="0" max="130" placeholder="45">
+                </div>
+                <div>
+                    <label style="display: block; margin-bottom: 4px;">Палата</label>
+                    <input type="text" id="p-bed" placeholder="102-B">
+                </div>
+            </form>
+
+            <div style="margin-top: 15px;">
+                <h3 style="font-size: 16px; margin-bottom: 8px;">Датчики</h3>
+                <div style="display: flex; gap: 20px; flex-wrap: wrap;">
+                    <label><input type="checkbox" class="sensor-checkbox" value="heart_rate_ppg" data-unit="bpm"> Пульс PPG (bpm)</label>
+                    <label><input type="checkbox" class="sensor-checkbox" value="spo2" data-unit="%"> SpO₂ (%)</label>
+                    <label><input type="checkbox" class="sensor-checkbox" value="heart_rate_ecg" data-unit="bpm"> Пульс ЭКГ (bpm)</label>
+                    <label><input type="checkbox" class="sensor-checkbox" value="temperature" data-unit="°C"> Температура (°C)</label>
+                </div>
+            </div>
+
+            <div style="margin-top: 15px;">
+                <h3 style="font-size: 16px; margin-bottom: 8px;">Пороги (значения по умолчанию можно изменить)</h3>
+                <div id="thresholds-container"></div>
+            </div>
+
+            <button type="button" id="submit-btn" class="btn btn-green" style="margin-top: 15px;">Создать пациента</button>
+            <div id="p-message" style="margin-top: 10px; font-size: 14px;"></div>
+        </div>
+
+        <div class="card">
+            <h2>Пациенты в системе</h2>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Код</th>
+                        <th>ФИО</th>
+                        <th>Палата</th>
+                        <th>Возраст</th>
+                        <th>Действие</th>
+                    </tr>
+                </thead>
+                <tbody id="patients-table">
+                    <tr><td colspan="5">Загрузка...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        const DEFAULT_THRESHOLDS = {
+            'heart_rate_ppg': {
+                warning:  { min: 55, max: 110, duration: 0 },
+                critical: { min: 50, max: 120, duration: 0 }
+            },
+            'heart_rate_ecg': {
+                warning:  { min: 55, max: 110, duration: 0 },
+                critical: { min: 50, max: 120, duration: 0 }
+            },
+            'spo2': {
+                warning:  { min: 92, max: null, duration: 0 },
+                critical: { min: 90, max: null, duration: 0 }
+            },
+            'temperature': {
+                warning:  { min: null, max: 38.0, duration: 600 },
+                critical: { min: null, max: 39.0, duration: 0 }
+            }
+        };
+
+        async function loadPatients() {
+            try {
+                const res = await fetch('/api/patients');
+                const patients = await res.json();
+                const tbody = document.getElementById('patients-table');
+
+                if (patients.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="5">Нет пациентов. Добавьте первого!</td></tr>';
+                    return;
+                }
+
+                tbody.innerHTML = patients.map(p => `
+                    <tr>
+                        <td><strong>${p.code}</strong></td>
+                        <td>${p.last_name || ''} ${p.first_name || ''}</td>
+                        <td>${p.bed || '—'}</td>
+                        <td>${p.age || '—'}</td>
+                        <td>
+                            <a href="/dashboard/${p.id}" class="btn btn-primary">Мониторинг →</a>
+                            <button class="btn btn-red" onclick="deletePatient(${p.id}, '${p.code}')">Удалить</button>
+                        </td>
+                    </tr>
+                `).join('');
+            } catch (e) {
+                document.getElementById('patients-table').innerHTML =
+                    `<tr><td colspan="5" style="color: var(--accent-red)">Ошибка: ${e.message}</td></tr>`;
+            }
+        }
+
+        async function deletePatient(id, code) {
+            if (!confirm(`Удалить пациента ${code}? Все его датчики, показания и алерты будут удалены (каскадно).`)) return;
+            try {
+                const res = await fetch(`/api/patients/${id}`, { method: 'DELETE' });
+                if (res.status === 204 || res.ok) {
+                    loadPatients();
+                } else {
+                    const data = await res.json().catch(() => ({}));
+                    alert(`Ошибка удаления: ${data.detail || res.status}`);
+                }
+            } catch (e) {
+                alert(`Сетевая ошибка: ${e.message}`);
+            }
+        }
+
+        function addThresholdBlock(sensorType, sensorLabel) {
+            const container = document.getElementById('thresholds-container');
+            const block = document.createElement('div');
+            block.className = 'sensor-block';
+            block.dataset.sensor = sensorType;
+
+            const defaults = DEFAULT_THRESHOLDS[sensorType] || {
+                warning:  { min: '', max: '', duration: 0 },
+                critical: { min: '', max: '', duration: 0 }
+            };
+
+            const w = defaults.warning;
+            const c = defaults.critical;
+
+            block.innerHTML = `
+                <strong>${sensorLabel}</strong>
+                <div class="threshold-row">
+                    <div class="threshold-group">
+                        <span class="badge badge-warning">WARNING</span>
+                        <label>Мин: <input type="number" class="th-warn-min" step="0.1" value="${w.min ?? ''}" style="width: 75px;"></label>
+                        <label>Макс: <input type="number" class="th-warn-max" step="0.1" value="${w.max ?? ''}" style="width: 75px;"></label>
+                        <label>Длит. (сек): <input type="number" class="th-warn-duration" value="${w.duration}" min="0" style="width: 70px;"></label>
+                    </div>
+                    <div class="threshold-group">
+                        <span class="badge badge-critical">CRITICAL</span>
+                        <label>Мин: <input type="number" class="th-crit-min" step="0.1" value="${c.min ?? ''}" style="width: 75px;"></label>
+                        <label>Макс: <input type="number" class="th-crit-max" step="0.1" value="${c.max ?? ''}" style="width: 75px;"></label>
+                        <label>Длит. (сек): <input type="number" class="th-crit-duration" value="${c.duration}" min="0" style="width: 70px;"></label>
+                    </div>
+                </div>
+            `;
+            container.appendChild(block);
+        }
+
+        document.querySelectorAll('.sensor-checkbox').forEach(cb => {
+            cb.addEventListener('change', () => {
+                const container = document.getElementById('thresholds-container');
+                const sensorType = cb.value;
+                const sensorLabel = cb.parentElement.textContent.trim();
+
+                if (cb.checked) {
+                    addThresholdBlock(sensorType, sensorLabel);
+                } else {
+                    const existing = container.querySelector(`[data-sensor="${sensorType}"]`);
+                    if (existing) existing.remove();
+                }
+            });
+        });
+
+        document.getElementById('submit-btn').addEventListener('click', async () => {
+            const code = document.getElementById('p-code').value;
+            if (!code) { alert('Укажите код пациента'); return; }
+
+            const sensors = [];
+            document.querySelectorAll('.sensor-checkbox:checked').forEach(cb => {
+                sensors.push({ type: cb.value, unit: cb.dataset.unit });
+            });
+
+            if (sensors.length === 0) {
+                alert('Выберите хотя бы один датчик');
+                return;
+            }
+
+            const thresholds = [];
+            document.querySelectorAll('#thresholds-container > .sensor-block').forEach(block => {
+                const sensorType = block.dataset.sensor;
+
+                const parse = (sel) => {
+                    const el = block.querySelector(sel);
+                    return el && el.value !== '' ? parseFloat(el.value) : null;
+                };
+                const parseDur = (sel) => {
+                    const el = block.querySelector(sel);
+                    return el && el.value !== '' ? parseInt(el.value) : 0;
+                };
+
+                const wMin = parse('.th-warn-min');
+                const wMax = parse('.th-warn-max');
+                if (wMin !== null || wMax !== null) {
+                    thresholds.push({
+                        sensor_type: sensorType,
+                        min_value: wMin,
+                        max_value: wMax,
+                        level: 'warning',
+                        duration_sec: parseDur('.th-warn-duration')
+                    });
+                }
+
+                const cMin = parse('.th-crit-min');
+                const cMax = parse('.th-crit-max');
+                if (cMin !== null || cMax !== null) {
+                    thresholds.push({
+                        sensor_type: sensorType,
+                        min_value: cMin,
+                        max_value: cMax,
+                        level: 'critical',
+                        duration_sec: parseDur('.th-crit-duration')
+                    });
+                }
+            });
+
+            const nameParts = document.getElementById('p-name').value.trim().split(' ');
+            const payload = {
+                code: code,
+                last_name: nameParts[0] || null,
+                first_name: nameParts[1] || null,
+                age: document.getElementById('p-age').value ? parseInt(document.getElementById('p-age').value) : null,
+                bed: document.getElementById('p-bed').value || null,
+                sensors: sensors,
+                thresholds: thresholds
+            };
+
+            const msg = document.getElementById('p-message');
+            try {
+                const res = await fetch('/api/patients', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+
+                if (res.ok) {
+                    msg.style.color = 'var(--accent-green)';
+                    msg.textContent = `✅ Пациент ${data.code} создан (ID: ${data.id})`;
+                    document.getElementById('patient-form').reset();
+                    document.getElementById('thresholds-container').innerHTML = '';
+                    document.querySelectorAll('.sensor-checkbox').forEach(cb => cb.checked = false);
+                    loadPatients();
+                } else {
+                    msg.style.color = 'var(--accent-red)';
+                    msg.textContent = `❌ Ошибка: ${data.detail || 'неизвестная'}`;
+                }
+            } catch (err) {
+                msg.style.color = 'var(--accent-red)';
+                msg.textContent = `❌ Сетевая ошибка: ${err.message}`;
+            }
+        });
+
+        loadPatients();
+    </script>
+</body>
+</html>
