@@ -25,7 +25,7 @@ def xml_to_md(xml_file, md_file):
     md.append("## Предметная область\n")
     md.append(f"{root.findtext('domain', default='').strip()}\n")
 
-    # 2. Функциональные требования (новое)
+    # 2. Функциональные требования
     fr_section = root.find('functional_requirements')
     if fr_section is not None:
         md.append("## Функциональные требования\n")
@@ -36,7 +36,7 @@ def xml_to_md(xml_file, md_file):
             md.append(f"- **{req_id}** ({priority}): {desc}")
         md.append("\n")
 
-    # 3. Нефункциональные требования (новое)
+    # 3. Нефункциональные требования
     nfr_section = root.find('non_functional_requirements')
     if nfr_section is not None:
         md.append("## Нефункциональные требования\n")
@@ -47,7 +47,7 @@ def xml_to_md(xml_file, md_file):
             md.append(f"- **{req_id}** ({priority}): {desc}")
         md.append("\n")
 
-    # 4. Ограничения (новое)
+    # 4. Ограничения
     constraints_section = root.find('constraints')
     if constraints_section is not None:
         md.append("## Ограничения\n")
@@ -56,7 +56,7 @@ def xml_to_md(xml_file, md_file):
                 md.append(f"- {c.text.strip()}")
         md.append("\n")
 
-    # 5. Данные (таблицы)
+    # 5. Данные
     md.append("## Данные\n")
     data_section = root.find('data_section')
     
@@ -127,7 +127,7 @@ def xml_to_md(xml_file, md_file):
             md.append(f"- **Библиотеки:** {libs}")
         md.append("\n")
     
-    # 9. Тестирование (обновлено: теперь это вложенная структура)
+    # 9. Тестирование
     md.append("## Тестирование\n")
     testing_el = root.find('testing')
     if testing_el is not None:
@@ -145,7 +145,7 @@ def xml_to_md(xml_file, md_file):
                 md.append(f"| {sc_id} | {sc_name} | `{sc_cmd}` | {sc_exp} |")
             md.append("\n")
         
-        # 9.2 Автоматические тесты (примечание)
+        # 9.2 Автоматические тесты
         auto_note = testing_el.findtext('automated_note', default='').strip()
         if auto_note:
             md.append("### Автоматические тесты\n")
