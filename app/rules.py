@@ -72,5 +72,11 @@ async def evaluate_reading(conn: asyncpg.Connection, sensor_id: int, value: floa
             if inserted:
                 print(f"[ALERT] Created {t['level']} for sensor {sensor_id}: {msg}")
                 asyncio.create_task(
-                    send_telegram_alert(inserted, sensor["type"], t["level"], msg)
+                    send_telegram_alert(
+                        inserted,
+                        sensor["patient_id"],
+                        sensor["type"],
+                        t["level"],
+                        msg,
+                    )
                 )

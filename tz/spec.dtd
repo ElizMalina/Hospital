@@ -1,19 +1,45 @@
-<!ELEMENT technical_specification (name, description, domain, data_section, roles_section, interface_section, tech_stack, testing)>
+<!ELEMENT technical_specification (
+    name,
+    description,
+    domain,
+    functional_requirements,
+    non_functional_requirements,
+    constraints,
+    data_section,
+    roles_section,
+    interface_section,
+    tech_stack,
+    testing
+)>
 
 <!ELEMENT name (#PCDATA)>
 <!ELEMENT description (#PCDATA)>
 <!ELEMENT domain (#PCDATA)>
 
+<!-- Функциональные требования -->
+<!ELEMENT functional_requirements (requirement+)>
+<!ELEMENT requirement (description, priority)>
+<!ATTLIST requirement id CDATA #REQUIRED>
+<!ELEMENT priority (#PCDATA)>
+
+<!-- Нефункциональные требования -->
+<!ELEMENT non_functional_requirements (requirement+)>
+
+<!-- Ограничения -->
+<!ELEMENT constraints (constraint+)>
+<!ELEMENT constraint (#PCDATA)>
+
+<!-- Данные -->
 <!ELEMENT data_section (table+, integrity_constraints)>
 <!ELEMENT table (columns, indexes?, table_constraints?)>
 <!ATTLIST table name CDATA #REQUIRED>
 
 <!ELEMENT columns (column+)>
 <!ELEMENT column (#PCDATA)>
-<!ATTLIST column 
-    name CDATA #REQUIRED 
-    type CDATA #REQUIRED 
-    key CDATA #IMPLIED 
+<!ATTLIST column
+    name CDATA #REQUIRED
+    type CDATA #REQUIRED
+    key CDATA #IMPLIED
     nullable CDATA "true"
 >
 
@@ -23,18 +49,30 @@
 <!ELEMENT table_constraints (#PCDATA)>
 <!ELEMENT integrity_constraints (#PCDATA)>
 
+<!-- Роли -->
 <!ELEMENT roles_section (role+)>
 <!ELEMENT role (role_name, responsibility, user_count)>
 <!ELEMENT role_name (#PCDATA)>
 <!ELEMENT responsibility (#PCDATA)>
 <!ELEMENT user_count (#PCDATA)>
 
+<!-- Интерфейсы -->
 <!ELEMENT interface_section (ui, api)>
 <!ELEMENT ui (#PCDATA)>
 <!ELEMENT api (#PCDATA)>
 
-<!ELEMENT tech_stack (language, dbms)>
+<!-- Технологии -->
+<!ELEMENT tech_stack (language, dbms, libraries?)>
 <!ELEMENT language (#PCDATA)>
 <!ELEMENT dbms (#PCDATA)>
+<!ELEMENT libraries (#PCDATA)>
 
-<!ELEMENT testing (#PCDATA)>
+<!-- Тестирование -->
+<!ELEMENT testing (manual_scenarios, automated_note?)>
+<!ELEMENT manual_scenarios (scenario+)>
+<!ELEMENT scenario (name, command, expected)>
+<!ATTLIST scenario id CDATA #REQUIRED>
+<!ELEMENT name (#PCDATA)>
+<!ELEMENT command (#PCDATA)>
+<!ELEMENT expected (#PCDATA)>
+<!ELEMENT automated_note (#PCDATA)>

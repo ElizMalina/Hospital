@@ -9,6 +9,7 @@ from app.db import init_pool, close_pool
 
 from app.api import router as readings_router
 from app.patients_api import router as patients_router
+from app.nurses_api import router as nurses_router
 from app.alerts_api import router as alerts_router
 from app.stats_api import router as stats_router
 
@@ -39,6 +40,7 @@ app.include_router(readings_router)
 app.include_router(alerts_router)
 app.include_router(stats_router)
 app.include_router(patients_router)
+app.include_router(nurses_router)
 
 
 @app.get("/", response_class=HTMLResponse)

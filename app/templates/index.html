@@ -93,6 +93,33 @@
     <div class="container">
         <h1>🏥 Hospital Monitor</h1>
 
+        <!-- Медсёстры -->
+        <div class="card">
+            <h2>Медсёстры</h2>
+            <form id="nurse-form" style="display: flex; gap: 10px; align-items: flex-end;">
+                <div>
+                    <label style="display: block; margin-bottom: 4px;">ФИО медсестры *</label>
+                    <input type="text" id="n-full-name" required placeholder="Иванова Мария">
+                </div>
+                <button type="submit" class="btn btn-green">Добавить медсестру</button>
+            </form>
+            <div id="n-message" style="margin-top: 10px; font-size: 14px;"></div>
+            <table style="margin-top: 15px;">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>ФИО</th>
+                        <th>Telegram Chat ID</th>
+                        <th>Действие</th>
+                    </tr>
+                </thead>
+                <tbody id="nurses-table">
+                    <tr><td colspan="4">Загрузка...</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Добавить пациента -->
         <div class="card">
             <h2>Добавить нового пациента</h2>
             <form id="patient-form" style="display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end;">
@@ -111,6 +138,12 @@
                 <div>
                     <label style="display: block; margin-bottom: 4px;">Палата</label>
                     <input type="text" id="p-bed" placeholder="102-B">
+                </div>
+                <div>
+                    <label style="display: block; margin-bottom: 4px;">Медсестра</label>
+                    <select id="p-nurse" style="min-width: 200px;">
+                        <option value="">— не привязана —</option>
+                    </select>
                 </div>
             </form>
 
@@ -133,6 +166,7 @@
             <div id="p-message" style="margin-top: 10px; font-size: 14px;"></div>
         </div>
 
+        <!-- Таблица пациентов -->
         <div class="card">
             <h2>Пациенты в системе</h2>
             <table>
@@ -142,11 +176,12 @@
                         <th>ФИО</th>
                         <th>Палата</th>
                         <th>Возраст</th>
+                        <th>Медсестра</th>
                         <th>Действие</th>
                     </tr>
                 </thead>
                 <tbody id="patients-table">
-                    <tr><td colspan="5">Загрузка...</td></tr>
+                    <tr><td colspan="6">Загрузка...</td></tr>
                 </tbody>
             </table>
         </div>
@@ -172,6 +207,71 @@
             }
         };
 
+        async function loadNurses() {
+            try {
+                const res = await fetch('/api/nurses');
+                const nurses = await res.json();
+                const tbody = document.getElementById('nurses-table');
+                const select = document.getElementById('p-nurse');
+
+                if (nurses.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="4">Нет медсестёр. Добавьте первую!</td></tr>';
+                    select.innerHTML = '<option value="">— не привязана —</option>';
+                    return;
+                }
+
+                tbody.innerHTML = nurses.map(n => `
+                    <tr>
+                        <td>${n.id}</td>
+                        <td>${n.full_name}</td>
+                        <td>${n.telegram_chat_id || '—'}</td>
+                        <td><button class="btn btn-red" onclick="deleteNurse(${n.id}, '${n.full_name}')">Удалить</button></td>
+                    </tr>
+                `).join('');
+
+                select.innerHTML = '<option value="">— не привязана —</option>' +
+                    nurses.map(n => `<option value="${n.id}">${n.full_name}</option>`).join('');
+            } catch (e) {
+                console.error("Ошибка загрузки медсестёр", e);
+            }
+        }
+
+        async function deleteNurse(id, name) {
+            if (!confirm(`Удалить медсестру ${name}?`)) return;
+            try {
+                const res = await fetch(`/api/nurses/${id}`, { method: 'DELETE' });
+                if (res.ok || res.status === 204) loadNurses();
+                else alert('Ошибка удаления');
+            } catch (e) { alert(`Сетевая ошибка: ${e.message}`); }
+        }
+
+        document.getElementById('nurse-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const fullName = document.getElementById('n-full-name').value.trim();
+            if (!fullName) return;
+            const msg = document.getElementById('n-message');
+            try {
+                const res = await fetch('/api/nurses', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ full_name: fullName })
+                });
+                const data = await res.json();
+                if (res.ok) {
+                    msg.style.color = 'var(--accent-green)';
+                    msg.textContent = `✅ Медсестра ${data.full_name} добавлена`;
+                    document.getElementById('nurse-form').reset();
+                    loadNurses();
+                } else {
+                    msg.style.color = 'var(--accent-red)';
+                    msg.textContent = `❌ Ошибка: ${data.detail || 'неизвестная'}`;
+                }
+            } catch (err) {
+                msg.style.color = 'var(--accent-red)';
+                msg.textContent = `❌ Сетевая ошибка: ${err.message}`;
+            }
+        });
+
         async function loadPatients() {
             try {
                 const res = await fetch('/api/patients');
@@ -179,7 +279,7 @@
                 const tbody = document.getElementById('patients-table');
 
                 if (patients.length === 0) {
-                    tbody.innerHTML = '<tr><td colspan="5">Нет пациентов. Добавьте первого!</td></tr>';
+                    tbody.innerHTML = '<tr><td colspan="6">Нет пациентов. Добавьте первого!</td></tr>';
                     return;
                 }
 
@@ -189,6 +289,7 @@
                         <td>${p.last_name || ''} ${p.first_name || ''}</td>
                         <td>${p.bed || '—'}</td>
                         <td>${p.age || '—'}</td>
+                        <td>${p.nurse_name || '—'}</td>
                         <td>
                             <a href="/dashboard/${p.id}" class="btn btn-primary">Мониторинг →</a>
                             <button class="btn btn-red" onclick="deletePatient(${p.id}, '${p.code}')">Удалить</button>
@@ -197,17 +298,16 @@
                 `).join('');
             } catch (e) {
                 document.getElementById('patients-table').innerHTML =
-                    `<tr><td colspan="5" style="color: var(--accent-red)">Ошибка: ${e.message}</td></tr>`;
+                    `<tr><td colspan="6" style="color: var(--accent-red)">Ошибка: ${e.message}</td></tr>`;
             }
         }
 
         async function deletePatient(id, code) {
-            if (!confirm(`Удалить пациента ${code}? Все его датчики, показания и алерты будут удалены (каскадно).`)) return;
+            if (!confirm(`Удалить пациента ${code}? Все его датчики, показания и алерты будут удалены.`)) return;
             try {
                 const res = await fetch(`/api/patients/${id}`, { method: 'DELETE' });
-                if (res.status === 204 || res.ok) {
-                    loadPatients();
-                } else {
+                if (res.status === 204 || res.ok) loadPatients();
+                else {
                     const data = await res.json().catch(() => ({}));
                     alert(`Ошибка удаления: ${data.detail || res.status}`);
                 }
@@ -226,7 +326,6 @@
                 warning:  { min: '', max: '', duration: 0 },
                 critical: { min: '', max: '', duration: 0 }
             };
-
             const w = defaults.warning;
             const c = defaults.critical;
 
@@ -255,7 +354,6 @@
                 const container = document.getElementById('thresholds-container');
                 const sensorType = cb.value;
                 const sensorLabel = cb.parentElement.textContent.trim();
-
                 if (cb.checked) {
                     addThresholdBlock(sensorType, sensorLabel);
                 } else {
@@ -273,16 +371,11 @@
             document.querySelectorAll('.sensor-checkbox:checked').forEach(cb => {
                 sensors.push({ type: cb.value, unit: cb.dataset.unit });
             });
-
-            if (sensors.length === 0) {
-                alert('Выберите хотя бы один датчик');
-                return;
-            }
+            if (sensors.length === 0) { alert('Выберите хотя бы один датчик'); return; }
 
             const thresholds = [];
             document.querySelectorAll('#thresholds-container > .sensor-block').forEach(block => {
                 const sensorType = block.dataset.sensor;
-
                 const parse = (sel) => {
                     const el = block.querySelector(sel);
                     return el && el.value !== '' ? parseFloat(el.value) : null;
@@ -303,7 +396,6 @@
                         duration_sec: parseDur('.th-warn-duration')
                     });
                 }
-
                 const cMin = parse('.th-crit-min');
                 const cMax = parse('.th-crit-max');
                 if (cMin !== null || cMax !== null) {
@@ -324,6 +416,7 @@
                 first_name: nameParts[1] || null,
                 age: document.getElementById('p-age').value ? parseInt(document.getElementById('p-age').value) : null,
                 bed: document.getElementById('p-bed').value || null,
+                nurse_id: document.getElementById('p-nurse').value ? parseInt(document.getElementById('p-nurse').value) : null,
                 sensors: sensors,
                 thresholds: thresholds
             };
@@ -336,7 +429,6 @@
                     body: JSON.stringify(payload)
                 });
                 const data = await res.json();
-
                 if (res.ok) {
                     msg.style.color = 'var(--accent-green)';
                     msg.textContent = `✅ Пациент ${data.code} создан (ID: ${data.id})`;
@@ -354,6 +446,7 @@
             }
         });
 
+        loadNurses();
         loadPatients();
     </script>
 </body>

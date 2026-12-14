@@ -15,14 +15,48 @@ def xml_to_md(xml_file, md_file):
 
     md = []
     
-    # Заголовок и описание
-    md.append(f"# ТЗ: {root.find('name').text.strip()}\n")
-    md.append("## Описание\n")
-    md.append(f"{root.find('description').text.strip()}\n")
-    md.append("## Предметная область\n")
-    md.append(f"{root.find('domain').text.strip()}\n")
+    # 1. Заголовок и описание
+    name = root.findtext('name', default='Без названия')
+    md.append(f"# ТЗ: {name.strip()}\n")
     
-    # Данные (Детализация таблиц)
+    md.append("## Описание\n")
+    md.append(f"{root.findtext('description', default='').strip()}\n")
+    
+    md.append("## Предметная область\n")
+    md.append(f"{root.findtext('domain', default='').strip()}\n")
+
+    # 2. Функциональные требования (новое)
+    fr_section = root.find('functional_requirements')
+    if fr_section is not None:
+        md.append("## Функциональные требования\n")
+        for req in fr_section.findall('requirement'):
+            req_id = req.get('id', '')
+            desc = req.findtext('description', default='').strip()
+            priority = req.findtext('priority', default='').strip()
+            md.append(f"- **{req_id}** ({priority}): {desc}")
+        md.append("\n")
+
+    # 3. Нефункциональные требования (новое)
+    nfr_section = root.find('non_functional_requirements')
+    if nfr_section is not None:
+        md.append("## Нефункциональные требования\n")
+        for req in nfr_section.findall('requirement'):
+            req_id = req.get('id', '')
+            desc = req.findtext('description', default='').strip()
+            priority = req.findtext('priority', default='').strip()
+            md.append(f"- **{req_id}** ({priority}): {desc}")
+        md.append("\n")
+
+    # 4. Ограничения (новое)
+    constraints_section = root.find('constraints')
+    if constraints_section is not None:
+        md.append("## Ограничения\n")
+        for c in constraints_section.findall('constraint'):
+            if c.text:
+                md.append(f"- {c.text.strip()}")
+        md.append("\n")
+
+    # 5. Данные (таблицы)
     md.append("## Данные\n")
     data_section = root.find('data_section')
     
@@ -30,63 +64,92 @@ def xml_to_md(xml_file, md_file):
         table_name = table.get('name')
         md.append(f"### Таблица: `{table_name}`\n")
         
-        # Заголовки Markdown-таблицы
         md.append("| Колонка | Тип | Ключ | Nullable | Описание |")
         md.append("| :--- | :--- | :--- | :--- | :--- |")
         
-        # Строки
         for col in table.find('columns').findall('column'):
-            name = col.get('name')
-            ctype = col.get('type')
-            key = col.get('key', '-')
-            nullable = col.get('nullable', 'true')
-            desc = col.text.strip() if col.text else ""
-            md.append(f"| **{name}** | `{ctype}` | {key} | {nullable} | {desc} |")
+            c_name = col.get('name')
+            c_type = col.get('type')
+            c_key = col.get('key', '-')
+            c_nullable = col.get('nullable', 'true')
+            c_desc = col.text.strip() if col.text else ""
+            md.append(f"| **{c_name}** | `{c_type}` | {c_key} | {c_nullable} | {c_desc} |")
             
-        # Индексы
         indexes_el = table.find('indexes')
         if indexes_el is not None:
             md.append("\n**Индексы:**")
             for idx in indexes_el.findall('index'):
-                md.append(f"- `{idx.text.strip()}`")
+                if idx.text:
+                    md.append(f"- `{idx.text.strip()}`")
                 
-        # Ограничения таблицы
         constraints_el = table.find('table_constraints')
-        if constraints_el is not None:
+        if constraints_el is not None and constraints_el.text:
             md.append("\n**Ограничения:**")
             md.append(f"{constraints_el.text.strip()}")
             
         md.append("\n---\n")
         
-    integrity = data_section.find('integrity_constraints').text.strip()
-    md.append("### Общие ограничения целостности\n")
-    md.append(f"{integrity}\n")
+    integrity = data_section.findtext('integrity_constraints', default='').strip()
+    if integrity:
+        md.append("### Общие ограничения целостности\n")
+        md.append(f"{integrity}\n")
     
-    # Роли
+    # 6. Роли
     md.append("## Пользовательские роли\n")
     roles_section = root.find('roles_section')
-    for role in roles_section.findall('role'):
-        name = role.find('role_name').text.strip()
-        resp = role.find('responsibility').text.strip()
-        count = role.find('user_count').text.strip()
-        md.append(f"### {name} (Пользователей: {count})")
-        md.append(f"**Ответственность:** {resp}\n")
+    if roles_section is not None:
+        for role in roles_section.findall('role'):
+            r_name = role.findtext('role_name', default='').strip()
+            r_resp = role.findtext('responsibility', default='').strip()
+            r_count = role.findtext('user_count', default='').strip()
+            md.append(f"### {r_name} (Пользователей: {r_count})")
+            md.append(f"**Ответственность:** {r_resp}\n")
         
-    # UI / API
+    # 7. UI / API
     md.append("## UI / API\n")
     iface = root.find('interface_section')
-    md.append(f"- **UI:** {iface.find('ui').text.strip()}")
-    md.append(f"- **API:** {iface.find('api').text.strip()}\n")
+    if iface is not None:
+        ui_text = iface.findtext('ui', default='').strip()
+        api_text = iface.findtext('api', default='').strip()
+        md.append(f"- **UI:** {ui_text}")
+        md.append(f"- **API:** {api_text}\n")
     
-    # Технологии
+    # 8. Технологии
     md.append("## Технологии разработки\n")
     tech = root.find('tech_stack')
-    md.append(f"- **Язык программирования:** {tech.find('language').text.strip()}")
-    md.append(f"- **СУБД:** {tech.find('dbms').text.strip()}\n")
+    if tech is not None:
+        lang = tech.findtext('language', default='').strip()
+        dbms = tech.findtext('dbms', default='').strip()
+        libs = tech.findtext('libraries', default='').strip()
+        md.append(f"- **Язык программирования:** {lang}")
+        md.append(f"- **СУБД:** {dbms}")
+        if libs:
+            md.append(f"- **Библиотеки:** {libs}")
+        md.append("\n")
     
-    # Тестирование
+    # 9. Тестирование (обновлено: теперь это вложенная структура)
     md.append("## Тестирование\n")
-    md.append(f"{root.find('testing').text.strip()}\n")
+    testing_el = root.find('testing')
+    if testing_el is not None:
+        # 9.1 Ручные сценарии
+        manual_scenarios = testing_el.find('manual_scenarios')
+        if manual_scenarios is not None:
+            md.append("### Ручные сценарии\n")
+            md.append("| ID | Название | Команда/Действие | Ожидаемый результат |")
+            md.append("| :--- | :--- | :--- | :--- |")
+            for sc in manual_scenarios.findall('scenario'):
+                sc_id = sc.get('id', '')
+                sc_name = sc.findtext('name', default='').strip()
+                sc_cmd = sc.findtext('command', default='').strip()
+                sc_exp = sc.findtext('expected', default='').strip()
+                md.append(f"| {sc_id} | {sc_name} | `{sc_cmd}` | {sc_exp} |")
+            md.append("\n")
+        
+        # 9.2 Автоматические тесты (примечание)
+        auto_note = testing_el.findtext('automated_note', default='').strip()
+        if auto_note:
+            md.append("### Автоматические тесты\n")
+            md.append(f"{auto_note}\n")
 
     # Сохранение
     with open(md_file, "w", encoding="utf-8") as f:

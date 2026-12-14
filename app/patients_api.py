@@ -24,6 +24,7 @@ class PatientIn(BaseModel):
     age: int | None = Field(None, ge=0, le=130)
     bed: str | None = None
     notes: str | None = None
+    nurse_id: int | None = None
     sensors: list[SensorIn] = []
     thresholds: list[ThresholdIn] = []
 
@@ -37,9 +38,11 @@ class PatientOut(BaseModel):
 async def list_patients():
     p = pool()
     rows = await p.fetch("""
-        SELECT id, code, last_name, first_name, age, bed
-        FROM patients
-        ORDER BY id
+        SELECT p.id, p.code, p.last_name, p.first_name, p.age, p.bed,
+               p.nurse_id, n.full_name AS nurse_name
+        FROM patients p
+        LEFT JOIN nurses n ON n.id = p.nurse_id
+        ORDER BY p.id
     """)
     return [dict(r) for r in rows]
 
@@ -68,10 +71,12 @@ async def create_patient(p: PatientIn):
                 raise HTTPException(400, f"Пациент с кодом {p.code} уже существует")
 
             patient_id = await conn.fetchval("""
-                INSERT INTO patients (code, last_name, first_name, middle_name, age, bed, notes)
-                VALUES ($1, $2, $3, $4, $5, $6, $7)
+                INSERT INTO patients
+                    (code, last_name, first_name, middle_name, age, bed, notes, nurse_id)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
                 RETURNING id
-            """, p.code, p.last_name, p.first_name, p.middle_name, p.age, p.bed, p.notes)
+            """, p.code, p.last_name, p.first_name, p.middle_name,
+                 p.age, p.bed, p.notes, p.nurse_id)
 
             for s in p.sensors:
                 await conn.execute("""
@@ -90,7 +95,8 @@ async def create_patient(p: PatientIn):
                         f"Датчик типа {t.sensor_type} не найден у пациента"
                     )
                 await conn.execute("""
-                    INSERT INTO thresholds (sensor_id, min_value, max_value, level, duration_sec)
+                    INSERT INTO thresholds
+                        (sensor_id, min_value, max_value, level, duration_sec)
                     VALUES ($1, $2, $3, $4, $5)
                 """, sensor_id, t.min_value, t.max_value, t.level, t.duration_sec)
 

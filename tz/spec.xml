@@ -1,17 +1,131 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE technical_specification SYSTEM "spec.dtd">
 <technical_specification>
-    <name>Система мониторинга состояния пациента</name>
-    
+    <name>Система мониторинга состояния пациента "Hospital"</name>
+
     <description>
-        Учебный прототип системы сбора и обработки телеметрии с датчиков. 
-        Система считывает данные с аппаратных датчиков (STM32, MAX30102) и программного 
-        симулятора, сохраняет их в базу данных, анализирует по заданным правилам и 
-        формирует уведомления медицинскому персоналу при критических отклонениях.
+        Учебный прототип системы сбора и обработки телеметрии с датчиков.
+        Система считывает данные с аппаратных датчиков (STM32 + MAX30102)
+        и программного симулятора, сохраняет их в базу данных PostgreSQL,
+        анализирует по заданным порогам и при критических отклонениях
+        формирует тревоги (алерты). Уведомления отправляются в Telegram-бот
+        медсестре, привязанной к пациенту. Доступен веб-дашборд для
+        мониторинга и администрирования.
     </description>
-    
+
     <domain>Здравоохранение, телемедицина, IoT в медицине</domain>
-    
+
+    <!-- ═══════════════════════════════════════════════════════════ -->
+    <!--  ФУНКЦИОНАЛЬНЫЕ ТРЕБОВАНИЯ                                  -->
+    <!-- ═══════════════════════════════════════════════════════════ -->
+    <functional_requirements>
+        <requirement id="FR-01">
+            <description>Приём данных с датчиков через HTTP POST /api/readings (JSON с sensor_id и value).</description>
+            <priority>high</priority>
+        </requirement>
+        <requirement id="FR-02">
+            <description>Сохранение каждого показания в таблицу readings с временной меткой TIMESTAMPTZ.</description>
+            <priority>high</priority>
+        </requirement>
+        <requirement id="FR-03">
+            <description>Проверка значения по порогам (thresholds) и создание алерта при нарушении.</description>
+            <priority>high</priority>
+        </requirement>
+        <requirement id="FR-04">
+            <description>Поддержка задержки срабатывания (duration_sec): алерт создаётся только при устойчивом отклонении.</description>
+            <priority>high</priority>
+        </requirement>
+        <requirement id="FR-05">
+            <description>Дедупликация открытых алертов через partial unique index uq_alerts_open.</description>
+            <priority>high</priority>
+        </requirement>
+        <requirement id="FR-06">
+            <description>CRUD пациентов через веб-интерфейс: создание (с выбором датчиков, порогов и медсестры), просмотр списка, удаление (каскадное).</description>
+            <priority>high</priority>
+        </requirement>
+        <requirement id="FR-07">
+            <description>CRUD медсестёр через веб-интерфейс: создание, просмотр списка, удаление.</description>
+            <priority>high</priority>
+        </requirement>
+        <requirement id="FR-08">
+            <description>Регистрация медсестры в Telegram-боте через /start (выбор себя из списка), сохранение telegram_chat_id.</description>
+            <priority>high</priority>
+        </requirement>
+        <requirement id="FR-09">
+            <description>Привязка медсестры к пациенту при создании пациента. Маршрутизация уведомлений: алерт отправляется только привязанной медсестре.</description>
+            <priority>high</priority>
+        </requirement>
+        <requirement id="FR-10">
+            <description>Отправка уведомления в Telegram с кнопками «Принять» и «Закрыть» при создании алерта.</description>
+            <priority>medium</priority>
+        </requirement>
+        <requirement id="FR-11">
+            <description>API для принятия (ack) и закрытия (resolve) алертов с записью в audit_log.</description>
+            <priority>medium</priority>
+        </requirement>
+        <requirement id="FR-12">
+            <description>Веб-дашборд пациента (Master-Detail): список пациентов → страница мониторинга конкретного пациента с автообновлением.</description>
+            <priority>medium</priority>
+        </requirement>
+        <requirement id="FR-13">
+            <description>Симулятор с периодической синхронизацией (каждые 10 сек): автоматически подхватывает новых пациентов и останавливает симуляцию удалённых.</description>
+            <priority>medium</priority>
+        </requirement>
+        <requirement id="FR-14">
+            <description>Агрегированная статистика: средние по часам, время реакции на алерты, сравнение PPG и ЭКГ.</description>
+            <priority>low</priority>
+        </requirement>
+        <requirement id="FR-15">
+            <description>Очистка сырых данных старше 30 дней (retention policy) через функцию cleanup_old_readings.</description>
+            <priority>low</priority>
+        </requirement>
+    </functional_requirements>
+
+    <!-- ═══════════════════════════════════════════════════════════ -->
+    <!--  НЕФУНКЦИОНАЛЬНЫЕ ТРЕБОВАНИЯ                                -->
+    <!-- ═══════════════════════════════════════════════════════════ -->
+    <non_functional_requirements>
+        <requirement id="NFR-01">
+            <description>Время ответа API на POST /api/readings — не более 200 мс.</description>
+            <priority>medium</priority>
+        </requirement>
+        <requirement id="NFR-02">
+            <description>Пул соединений к PostgreSQL: от 1 до 5 одновременных соединений (asyncpg connection pool).</description>
+            <priority>high</priority>
+        </requirement>
+        <requirement id="NFR-03">
+            <description>Система выдерживает нагрузку симулятора с частотой 1 запрос в секунду без потери данных.</description>
+            <priority>medium</priority>
+        </requirement>
+        <requirement id="NFR-04">
+            <description>Операции записи, затрагивающие несколько таблиц (readings + alerts, alerts + audit_log, patients + sensors + thresholds), выполняются в ACID-транзакциях.</description>
+            <priority>high</priority>
+        </requirement>
+        <requirement id="NFR-05">
+            <description>При недоступности БД система возвращает HTTP 503 без раскрытия деталей ошибки (через глобальный обработчик PostgresError).</description>
+            <priority>medium</priority>
+        </requirement>
+        <requirement id="NFR-06">
+            <description>Устойчивость к удалению пациента: симулятор синхронизируется и не создаёт 404; дашборд корректно отображает «Пациент не найден».</description>
+            <priority>medium</priority>
+        </requirement>
+    </non_functional_requirements>
+
+    <!-- ═══════════════════════════════════════════════════════════ -->
+    <!--  ОГРАНИЧЕНИЯ                                                -->
+    <!-- ═══════════════════════════════════════════════════════════ -->
+    <constraints>
+        <constraint>Учебный прототип. Не является медицинским изделием.</constraint>
+        <constraint>Не реализует функцию электрической стимуляции сердца (кардиостимулятор).</constraint>
+        <constraint>Не хранит реальные персональные данные: поля ФИО заполняются тестовыми значениями.</constraint>
+        <constraint>Не предназначен для использования на реальных пациентах без сертификации.</constraint>
+        <constraint>Развёртывание только в локальной среде (Docker, localhost).</constraint>
+        <constraint>Telegram-бот работает только при наличии токена в .env и сетевого доступа к api.telegram.org.</constraint>
+    </constraints>
+
+    <!-- ═══════════════════════════════════════════════════════════ -->
+    <!--  ДАННЫЕ                                                     -->
+    <!-- ═══════════════════════════════════════════════════════════ -->
     <data_section>
         <table name="patients">
             <columns>
@@ -23,9 +137,19 @@
                 <column name="age" type="SMALLINT (int2)" nullable="true">Возраст пациента (0-130)</column>
                 <column name="bed" type="TEXT" nullable="true">Номер койки/палаты</column>
                 <column name="notes" type="TEXT" nullable="true">Дополнительные заметки о пациенте</column>
+                <column name="nurse_id" type="BIGINT (int8)" key="FK" nullable="true">Привязанная медсестра (ссылка на nurses(id), ON DELETE SET NULL)</column>
                 <column name="created_at" type="TIMESTAMPTZ" nullable="false">Время добавления записи (по умолчанию now())</column>
             </columns>
             <table_constraints>Возраст ограничен диапазоном от 0 до 130 (CHECK).</table_constraints>
+        </table>
+
+        <table name="nurses">
+            <columns>
+                <column name="id" type="BIGINT (int8)" key="PK" nullable="false">Уникальный идентификатор медсестры (GENERATED ALWAYS AS IDENTITY)</column>
+                <column name="full_name" type="TEXT" nullable="false">ФИО медсестры</column>
+                <column name="telegram_chat_id" type="BIGINT (int8)" key="UNIQUE" nullable="true">Telegram chat_id (заполняется после /start в боте)</column>
+                <column name="created_at" type="TIMESTAMPTZ" nullable="false">Время добавления записи</column>
+            </columns>
         </table>
 
         <table name="sensors">
@@ -82,8 +206,8 @@
                 <column name="message" type="TEXT" nullable="false">Текст сообщения для врача</column>
                 <column name="status" type="TEXT" nullable="false">Статус: new, acknowledged, resolved (по умолчанию new)</column>
                 <column name="created_at" type="TIMESTAMPTZ" nullable="false">Время создания</column>
-                <column name="acknowledged_at" type="TIMESTAMPTZ" nullable="true">Время принятия врачом</column>
-                <column name="acknowledged_by" type="TEXT" nullable="true">Кто именно принял алерт (ФИО или ID медсестры)</column>
+                <column name="acknowledged_at" type="TIMESTAMPTZ" nullable="true">Время принятия медсестрой</column>
+                <column name="acknowledged_by" type="TEXT" nullable="true">Кто именно принял алерт</column>
                 <column name="resolved_at" type="TIMESTAMPTZ" nullable="true">Время закрытия</column>
             </columns>
             <indexes>
@@ -91,8 +215,8 @@
                 <index>uq_alerts_open ON alerts(sensor_id, level) WHERE status IN ('new','acknowledged')</index>
             </indexes>
             <table_constraints>
-                CHECK (level IN ('warning','critical')). 
-                CHECK (status IN ('new','acknowledged','resolved')). 
+                CHECK (level IN ('warning','critical')).
+                CHECK (status IN ('new','acknowledged','resolved')).
                 Частичный уникальный индекс uq_alerts_open запрещает дублирование открытых алертов по одному датчику.
             </table_constraints>
         </table>
@@ -112,43 +236,117 @@
         </table>
 
         <integrity_constraints>
-            Все таблицы (кроме patients) используют внешние ключи (FOREIGN KEY) с правилом ON DELETE CASCADE.
-            Это гарантирует, что при удалении пациента автоматически удаляются его датчики, а при удалении датчика — все его показания, пороги и алерты.
-            Использование типов BIGINT (int8) для ID обеспечивает достаточный запас для хранения временных рядов.
+            Все таблицы (кроме patients и nurses) используют внешние ключи (FOREIGN KEY) с правилом ON DELETE CASCADE.
+            При удалении пациента автоматически удаляются его датчики, показания, пороги и алерты.
+            При удалении медсестры поле patients.nurse_id становится NULL (ON DELETE SET NULL).
+            Использование типов BIGINT (int8) для ID обеспечивает достаточный запас для временных рядов.
         </integrity_constraints>
     </data_section>
-    
+
+    <!-- ═══════════════════════════════════════════════════════════ -->
+    <!--  РОЛИ                                                       -->
+    <!-- ═══════════════════════════════════════════════════════════ -->
     <roles_section>
         <role>
             <role_name>Медицинская сестра</role_name>
-            <responsibility>Мониторинг дашборда, реагирование на первичные алерты, подтверждение (acknowledged) тревог через Telegram-бот.</responsibility>
-            <user_count>1 (в рамках демонстрации)</user_count>
+            <responsibility>Регистрация в Telegram-боте через /start. Получение уведомлений о пациентах, к которым привязана. Подтверждение (acknowledged) тревог через бота или дашборд.</responsibility>
+            <user_count>от 1 до N (привязывается к пациентам)</user_count>
         </role>
         <role>
             <role_name>Врач</role_name>
-            <responsibility>Анализ истории показателей, закрытие (resolved) алертов после осмотра пациента, просмотр статистики.</responsibility>
+            <responsibility>Анализ истории показателей на дашборде, закрытие (resolved) алертов после осмотра, просмотр статистики.</responsibility>
             <user_count>1 (в рамках демонстрации)</user_count>
         </role>
         <role>
             <role_name>Администратор системы</role_name>
-            <responsibility>Настройка порогов (thresholds), управление датчиками, очистка старых данных (retention policy).</responsibility>
+            <responsibility>Добавление и удаление пациентов, добавление и удаление медсестёр, привязка медсестры к пациенту, настройка порогов и датчиков, очистка старых данных.</responsibility>
             <user_count>1</user_count>
         </role>
     </roles_section>
-    
+
+    <!-- ═══════════════════════════════════════════════════════════ -->
+    <!--  ИНТЕРФЕЙСЫ                                                 -->
+    <!-- ═══════════════════════════════════════════════════════════ -->
     <interface_section>
-        <ui>Веб-дашборд (HTML + JS + Chart.js) с темной темой, автоматическим обновлением карточек показателей (polling каждые 2 сек) и графиков.</ui>
-        <api>REST API (Swagger UI). Эндпоинты: POST /api/readings, GET /api/patients/{id}/latest, POST /api/alerts/{id}/ack, POST /api/alerts/{id}/resolve, GET /api/stats/*.</api>
+        <ui>
+            Веб-интерфейс (HTML + JS + Chart.js, тёмная тема).
+            Главная страница / — Master: список пациентов, форма создания пациента (датчики, пороги с дефолтами, выбор медсестры), блок медсестёр (CRUD).
+            Страница /dashboard/{patient_id} — Detail: прикроватный монитор (4 карточки, 2 графика, панель алертов с кнопками ack/resolve), polling каждые 2–5 сек.
+            Обработка 404 при удалённом пациенте: показывается «Пациент не найден (удалён)».
+        </ui>
+        <api>
+            REST API (Swagger UI по /docs).
+            Эндпоинты:
+            POST /api/readings, GET /api/patients/{id}/latest, GET /api/health;
+            GET /api/patients, POST /api/patients, DELETE /api/patients/{id}, GET /api/patients/{id}/sensors;
+            GET /api/nurses, POST /api/nurses, DELETE /api/nurses/{id}, POST /api/nurses/{id}/register;
+            GET /api/alerts, POST /api/alerts/{id}/ack, POST /api/alerts/{id}/resolve;
+            GET /api/stats/hourly, GET /api/stats/alerts/reaction, GET /api/stats/compare-hr.
+        </api>
     </interface_section>
-    
+
+    <!-- ═══════════════════════════════════════════════════════════ -->
+    <!--  ТЕХНОЛОГИИ                                                 -->
+    <!-- ═══════════════════════════════════════════════════════════ -->
     <tech_stack>
-        <language>Python 3.12 (FastAPI, asyncpg, aiogram)</language>
-        <dbms>PostgreSQL 16 (Docker)</dbms>
+        <language>Python 3.12</language>
+        <dbms>PostgreSQL 16 (Docker, порт 5433)</dbms>
+        <libraries>FastAPI, uvicorn, asyncpg, pydantic, pydantic-settings, jinja2, httpx, aiogram, Chart.js (CDN)</libraries>
     </tech_stack>
-    
+
+    <!-- ═══════════════════════════════════════════════════════════ -->
+    <!--  ТЕСТИРОВАНИЕ                                               -->
+    <!-- ═══════════════════════════════════════════════════════════ -->
     <testing>
-        Функциональное тестирование API через Swagger UI и Postman. 
-        Нагрузочное тестирование генератором данных (simulator.py) с частотой 1 запрос/сек. 
-        Проверка сценариев отказа (брадикардия, тахикардия, пауза, лихорадка).
+        <manual_scenarios>
+            <scenario id="T-01">
+                <name>Штатная работа</name>
+                <command>python simulator.py --scenario normal</command>
+                <expected>Данные пишутся в БД, алерты не создаются.</expected>
+            </scenario>
+            <scenario id="T-02">
+                <name>Брадикардия</name>
+                <command>python simulator.py --scenario bradycardia --duration 30</command>
+                <expected>Пульс &lt; 50. Создаётся один алерт critical. Уведомление уходит привязанной медсестре в Telegram.</expected>
+            </scenario>
+            <scenario id="T-03">
+                <name>Дедупликация алертов</name>
+                <command>Повторный запуск T-02 без закрытия прошлого алерта</command>
+                <expected>Новый алерт не создаётся (partial unique index uq_alerts_open).</expected>
+            </scenario>
+            <scenario id="T-04">
+                <name>Пауза в ритме</name>
+                <command>python simulator.py --scenario pause --duration 10</command>
+                <expected>Значение в БД = 0.0, создаётся критический алерт.</expected>
+            </scenario>
+            <scenario id="T-05">
+                <name>Лихорадка</name>
+                <command>python simulator.py --scenario fever --duration 30</command>
+                <expected>Температура &gt; 38.5. Warning (при удержании 10 мин) или critical (&gt; 39.0).</expected>
+            </scenario>
+            <scenario id="T-06">
+                <name>Жизненный цикл алерта</name>
+                <command>Нажать «Принять» и «Закрыть» в Telegram-боте или на дашборде</command>
+                <expected>Статус меняется на acknowledged, затем resolved. Время фиксируется в alerts и audit_log.</expected>
+            </scenario>
+            <scenario id="T-07">
+                <name>Удаление пациента</name>
+                <command>Нажать «Удалить» на главной странице</command>
+                <expected>Пациент и все его датчики/показания/алерты удаляются каскадно. Симулятор через ≤10 сек останавливает задачи. 404-ошибок нет.</expected>
+            </scenario>
+            <scenario id="T-08">
+                <name>Регистрация медсестры в боте</name>
+                <command>В Telegram: /start → выбрать себя из списка</command>
+                <expected>telegram_chat_id сохраняется в таблице nurses. Медсестра начинает получать уведомления.</expected>
+            </scenario>
+            <scenario id="T-09">
+                <name>Маршрутизация уведомлений</name>
+                <command>Создать пациента с привязанной медсестрой vs без</command>
+                <expected>С привязкой — уведомление приходит только этой медсестре. Без привязки — уведомление не отправляется, но алерт виден в БД и на дашборде.</expected>
+            </scenario>
+        </manual_scenarios>
+        <automated_note>
+            Нагрузочное тестирование выполняется симулятором с частотой 1 запрос/сек.
+        </automated_note>
     </testing>
 </technical_specification>

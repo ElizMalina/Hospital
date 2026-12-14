@@ -1,4 +1,4 @@
-\<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
@@ -144,7 +144,6 @@
     <script>
         const PATIENT_ID = {{ patient_id }};
 
-        // ─── Графики ──────────────────────────────────────────
         const ctxPulse = document.getElementById('chart-pulse').getContext('2d');
         const chartPulse = new Chart(ctxPulse, {
             type: 'line',
@@ -176,7 +175,6 @@
             }
         });
 
-        // ─── Заголовок ────────────────────────────────────────
         async function loadHeader() {
             try {
                 const res = await fetch(`/api/patients`);
@@ -194,7 +192,6 @@
             }
         }
 
-        // ─── Карточки ─────────────────────────────────────────
         async function updateLatestReadings() {
             try {
                 const res = await fetch(`/api/patients/${PATIENT_ID}/latest`);
@@ -260,7 +257,6 @@
             }
         }
 
-        // ─── Алерты ───────────────────────────────────────────
         async function updateAlerts() {
             try {
                 const res = await fetch(`/api/alerts?status=new`);
@@ -289,7 +285,6 @@
             } catch (e) { console.error("Ошибка получения алертов", e); }
         }
 
-        // ─── Графики ──────────────────────────────────────────
         async function updateCharts() {
             try {
                 const res = await fetch('/api/stats/compare-hr');
@@ -320,13 +315,11 @@
             } catch (e) { console.error("Ошибка графиков", e); }
         }
 
-        // ─── Кнопки ───────────────────────────────────────────
         async function handleAlert(id, action) {
             await fetch(`/api/alerts/${id}/${action}`, { method: 'POST' });
             updateAlerts();
         }
 
-        // ─── Таймеры ──────────────────────────────────────────
         setInterval(() => document.getElementById('clock').textContent = new Date().toLocaleTimeString(), 1000);
 
         loadHeader();

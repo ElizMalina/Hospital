@@ -1,14 +1,14 @@
-DROP TABLE IF EXISTS audit_log, alerts, thresholds, readings, sensors, patients CASCADE;
+DROP TABLE IF EXISTS audit_log, alerts, thresholds, readings, sensors, patients, nurses CASCADE;
 
 -- Пациенты
 CREATE TABLE patients (
     id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    code        TEXT NOT NULL UNIQUE,          -- 'P-001'
-    last_name   TEXT NOT NULL,                
-    first_name  TEXT NOT NULL,                 
-    middle_name TEXT,                         
+    code        TEXT NOT NULL UNIQUE,
+    last_name   TEXT,
+    first_name  TEXT,
+    middle_name TEXT,
     age         SMALLINT CHECK (age BETWEEN 0 AND 130),
-    bed         TEXT,                          -- '101-A'
+    bed         TEXT,
     notes       TEXT,
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -17,8 +17,8 @@ CREATE TABLE patients (
 CREATE TABLE sensors (
     id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     patient_id  BIGINT NOT NULL REFERENCES patients(id) ON DELETE CASCADE,
-    type        TEXT NOT NULL,                 -- heart_rate_ppg, spo2, heart_rate_ecg, temperature
-    unit        TEXT NOT NULL,                 -- 'bpm', '%', '°C'
+    type        TEXT NOT NULL,
+    unit        TEXT NOT NULL,
     status      TEXT NOT NULL DEFAULT 'active'
                 CHECK (status IN ('active','inactive')),
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -33,8 +33,7 @@ CREATE TABLE readings (
     ts         TIMESTAMPTZ NOT NULL DEFAULT now(),
     value      NUMERIC NOT NULL
 );
--- "последнее показание по датчику"
--- "средние за час по датчику"
+
 CREATE INDEX idx_readings_sensor_ts ON readings(sensor_id, ts DESC);
 
 -- Пороги
@@ -44,13 +43,13 @@ CREATE TABLE thresholds (
     min_value     NUMERIC,
     max_value     NUMERIC,
     level         TEXT NOT NULL CHECK (level IN ('warning','critical')),
-    duration_sec  INT NOT NULL DEFAULT 0,     -- 0 = мгновенно; >0 = держится N сек
+    duration_sec  INT NOT NULL DEFAULT 0,
     created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
     CHECK (min_value IS NOT NULL OR max_value IS NOT NULL)
 );
 CREATE INDEX idx_thresholds_sensor ON thresholds(sensor_id);
 
--- Алерты 
+-- Алерты
 CREATE TABLE alerts (
     id               BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     patient_id       BIGINT NOT NULL REFERENCES patients(id),
@@ -73,23 +72,34 @@ CREATE UNIQUE INDEX uq_alerts_open ON alerts(sensor_id, level)
 -- Аудит
 CREATE TABLE audit_log (
     id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    actor      TEXT,                            -- 'nurse-01'
-    action     TEXT NOT NULL,                   -- 'ack', 'resolve'
-    entity     TEXT NOT NULL,                   -- 'alert'
+    actor      TEXT,
+    action     TEXT NOT NULL,
+    entity     TEXT NOT NULL,
     entity_id  BIGINT,
     ts         TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX idx_audit_ts ON audit_log(ts DESC);
 
--- Удалить сырые данные старше 30 дней
+-- Медсёстры
+CREATE TABLE nurses (
+    id               BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    full_name        TEXT NOT NULL,
+    telegram_chat_id BIGINT UNIQUE,
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Привязка медсестры к пациенту
+ALTER TABLE patients
+    ADD COLUMN IF NOT EXISTS nurse_id BIGINT REFERENCES nurses(id) ON DELETE SET NULL;
+
+-- Очистка старых данных
 CREATE OR REPLACE FUNCTION cleanup_old_readings(days_to_keep INT DEFAULT 30)
 RETURNS integer AS $$
 DECLARE
     deleted_count integer;
 BEGIN
-    DELETE FROM readings 
+    DELETE FROM readings
     WHERE ts < now() - make_interval(days => days_to_keep);
-    
     GET DIAGNOSTICS deleted_count = ROW_COUNT;
     RETURN deleted_count;
 END;

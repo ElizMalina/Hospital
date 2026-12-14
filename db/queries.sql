@@ -1,8 +1,9 @@
 -- Аналитические запросы для защиты проекта.
 
 -- ПОСЛЕДНИЕ ПОКАЗАНИЯ ПО ВСЕМ ДАТЧИКАМ
---SET enable_seqscan = off;
---EXPLAIN ANALYZE
+SET enable_seqscan = off;
+EXPLAIN analyze
+
 SELECT DISTINCT ON (s.id)
        s.id AS sensor_id,
        s.type,
@@ -14,7 +15,7 @@ LEFT JOIN readings r ON r.sensor_id = s.id
 WHERE s.patient_id = 1
 ORDER BY s.id, r.ts DESC;
 
---SET enable_seqscan = on;
+SET enable_seqscan = on;
 
 -- СРЕДНИЙ ПУЛЬС ПО ЧАСАМ ЗА ПОСЛЕДНИЕ 24 ЧАСА
 -- Сравниваем два источника пульса — PPG (id=1) и ЭКГ (id=3).

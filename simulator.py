@@ -29,12 +29,10 @@ class Scenario(str, Enum):
     FEVER = "fever"
 
 
-# ─── Отправка ─────────────────────────────────────────────────
 async def send(client: httpx.AsyncClient, url: str, sensor_id: int, value: float) -> None:
     try:
         r = await client.post(url, json={"sensor_id": sensor_id, "value": value}, timeout=5.0)
         if r.status_code not in (200, 201):
-            # 404 больше не считаем фатальной ошибкой — просто пропускаем
             if r.status_code == 404:
                 return
             print(f"[WARN] sensor={sensor_id} value={value} → {r.status_code} {r.text[:120]}")
@@ -42,7 +40,6 @@ async def send(client: httpx.AsyncClient, url: str, sensor_id: int, value: float
         print(f"[ERR] sensor={sensor_id} value={value}: {e}")
 
 
-# ─── Генераторы ──────────────────────────────────────────────
 class HeartRateGenerator:
     def __init__(self, scenario: str | None = None,
                  base: float = 70.0, noise: float = 3.0) -> None:
@@ -148,7 +145,6 @@ class TemperatureGenerator:
         return self._normal()
 
 
-# ─── Асинхронные циклы ──────────────────────────────────────
 async def run_heart_rate(client, url, sensor_id, gen, period, stop_event):
     print(f"[HR]   sensor={sensor_id} period={period}s scenario={gen.scenario or 'random'}")
     while not stop_event.is_set():
@@ -171,7 +167,6 @@ async def run_temperature(client, url, sensor_id, gen, period, stop_event):
             pass
 
 
-# ─── Запросы к API ───────────────────────────────────────────
 async def get_patients(client: httpx.AsyncClient, api_base: str) -> list[dict]:
     res = await client.get(f"{api_base}/api/patients")
     res.raise_for_status()
@@ -184,7 +179,6 @@ async def get_patient_sensors(client: httpx.AsyncClient, api_base: str, patient_
     return res.json()
 
 
-# ─── Один пациент ────────────────────────────────────────────
 async def start_patient(
     client, url, patient_id, patient_code, sensors,
     hr_scen, temp_scen, hr_period, temp_period
@@ -229,7 +223,6 @@ async def stop_patient(patient_id, patient_code, entry):
     await asyncio.gather(*tasks, return_exceptions=True)
 
 
-# ─── Синхронизация ───────────────────────────────────────────
 async def resync_loop(
     client, url, api_base,
     hr_scen, temp_scen, hr_period, temp_period,
@@ -249,14 +242,12 @@ async def resync_loop(
 
         current_ids = {p["id"] for p in patients}
 
-        # Удалённые пациенты
         for pid in list(patient_entries.keys()):
             if pid not in current_ids:
                 code, entry = patient_entries[pid]
                 await stop_patient(pid, code, entry)
                 del patient_entries[pid]
 
-        # Новые пациенты
         for p in patients:
             if p["id"] in patient_entries:
                 continue
@@ -279,11 +270,9 @@ async def resync_loop(
             pass
 
 
-# ─── CLI ────────────────────────────────────────────────────
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description="Универсальный симулятор датчиков")
-    p.add_argument("--scenario", choices=[s.value for s in Scenario],
-                   help="bradycardia/tachycardia/pause → ЭКГ, fever → температура")
+    p.add_argument("--scenario", choices=[s.value for s in Scenario])
     p.add_argument("--hr-scenario", choices=["normal", "bradycardia", "tachycardia", "pause"])
     p.add_argument("--temp-scenario", choices=["normal", "fever"])
     p.add_argument("--api-base", default=DEFAULT_API_BASE)
